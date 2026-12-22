@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #07101d;
+    touch-action: none;
+  }
+}
+
+/* Custom sleek range slider for 24h time scrub */
+input[type='range'].nordic-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].nordic-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    #0b1936 0%,
+    #1c3261 20%,
+    #f29b7e 28%,
+    #63b3ed 45%,
+    #7cc4fa 55%,
+    #f58a5c 74%,
+    #1b2e59 85%,
+    #0b1936 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+input[type='range'].nordic-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+  margin-top: -6px;
+  transition: transform 0.15s ease;
+}
+
+input[type='range'].nordic-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes frostFlash {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  45% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.animate-frost-flash {
+  animation: frostFlash 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.glass-panel {
+  background: rgba(10, 19, 34, 0.56);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.35);
+}
+
+/* Size the scene and its HUD together, including on phones with rotation locked. */
+.world-stage {
+  container-type: size;
+  height: 100dvh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* Drop the transform in the same layout pass as native rotation, before
+   the canvas resize listener measures the scene. */
+@media (orientation: portrait) {
+  .world-stage.rotated {
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+    --safe-top: env(safe-area-inset-right, 0px);
+    --safe-right: env(safe-area-inset-bottom, 0px);
+    --safe-bottom: env(safe-area-inset-left, 0px);
+    --safe-left: env(safe-area-inset-top, 0px);
+  }
+}
+
+.world-hud {
+  --edge: 16px;
+  padding: max(var(--edge), var(--safe-top)) max(var(--edge), var(--safe-right))
+    max(var(--edge), var(--safe-bottom)) max(var(--edge), var(--safe-left));
+}
+
+.restore-hud {
+  top: max(12px, var(--safe-top));
+  right: max(12px, var(--safe-right));
+}
+
+.orientation-button { display: none; }
+.rotated .orientation-button { display: flex; }
+
+@media (max-width: 639px), (pointer: coarse) {
+  .ski-touch { display: flex; }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .orientation-button { display: flex; }
+  .world-stage:not(.rotated) .village-title p { display: none; }
+  .world-stage:not(.rotated) .village-title { white-space: nowrap; }
+  .world-stage:not(.rotated) .ski-header > div:first-child > div:first-child { flex-wrap: wrap; }
+}
+
+@container (min-width: 640px) {
+  .world-hud { --edge: 20px; }
+}
+
+@container (max-width: 375px) {
+  .world-hud { --edge: 8px; }
+  .village-actions button svg:is(.lucide-mountain, .lucide-rectangle-horizontal) { display: none; }
+  .time-shortcuts button { padding-inline: 6px; }
+  .time-shortcuts svg { display: none; }
+}
+
+/* Container queries use the actual scene dimensions for both rotation modes. */
+@container (orientation: landscape) and (max-height: 540px) {
+  .world-hud { --edge: 8px; }
+  .village-header { gap: 6px; }
+  .village-title {
+    padding: 7px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .village-title h1 { font-size: 14px; line-height: 20px; }
+  .village-title p, .village-title > div > span { display: none; }
+  .village-actions { gap: 5px; }
+  .village-actions button { height: 36px; padding: 0 9px; }
+  .village-actions button:first-child { font-size: 12px; gap: 4px; }
+  .village-toggle { display: flex; }
+  .village-controls { grid-column: 1 / -1; }
+  .village-controls:not(.expanded) { display: none; }
+  .village-controls button { min-height: 32px; padding-inline: 9px; }
+  .weather-bar { flex-wrap: nowrap; gap: 8px; padding: 4px 8px; white-space: nowrap; }
+  .weather-bar button { min-height: 28px; padding-inline: 7px; }
+  .time-scrubber { min-width: 0; }
+  .time-scrubber input { width: 0; }
+  .ski-touch { display: flex; }
+  .ski-header { gap: 6px; white-space: nowrap; }
+  .ski-header button { padding: 8px; }
+  .ski-speed { gap: 5px; padding-inline: 8px; }
+  .ski-progress { padding-block: 4px; }
+  .ski-intro { padding: 12px 16px; margin-bottom: 0; background: #19162eb8; }
+  .ski-intro h2 { font-size: 18px; line-height: 24px; margin: 0; }
+  .ski-intro > :is(p, :first-child, :last-child) { display: none; }
+  .ski-center { min-height: 0; }
+  .ski-center > .pointer-events-auto {
+    max-height: 100%;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+}
+
+@container (orientation: landscape) and (max-height: 540px) and (max-width: 800px) {
+  .time-shortcuts svg, .weather-bar > div:first-child > span, .time-scrubber span,
+  .ski-speed > :not(:first-child), .ski-actions button span { display: none; }
+  .time-shortcuts, .time-scrubber { gap: 4px; }
+  .weather-bar button { padding-inline: 5px; }
+}
+
+@container (orientation: landscape) and (max-width: 620px) {
+  .village-actions button:first-child svg, .village-controls svg { display: none; }
+  .village-controls button { padding-inline: 5px; }
+  .weather-bar { gap: 4px; padding-inline: 4px; }
+  .ski-header > div:first-child > div:first-child { flex-wrap: wrap; }
+}
+
+@container (orientation: landscape) and (max-width: 539px) {
+  .time-shortcuts { display: none; }
+}
