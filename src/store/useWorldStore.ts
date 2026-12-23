@@ -43,6 +43,7 @@ interface WorldStoreState {
   snowIntensity: SnowIntensity;
   treeLightMode: TreeLightMode;
   cabinLit: boolean;       // Controls Gazebo + Courtyard warm amber lights
+  snowmanLanternLit: boolean;
   frontGateOpen: boolean;
   rearGateOpen: boolean;
   pergolaGateOpen: boolean;
@@ -61,6 +62,7 @@ interface WorldStoreState {
   setSnowIntensity: (intensity: SnowIntensity) => void;
   cycleTreeLightMode: () => void;
   toggleCabinLit: () => void;
+  toggleSnowmanLantern: () => void;
   toggleFrontGate: () => void;
   toggleRearGate: () => void;
   togglePergolaGate: () => void;
@@ -85,6 +87,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
   snowIntensity: 'blizzard', // Heavy magical snowflakes matching the reference video
   treeLightMode: 'warm',     // Warm golden micro-LED fairy lights by default
   cabinLit: true,
+  snowmanLanternLit: true,
   frontGateOpen: true,
   rearGateOpen: true,
   pergolaGateOpen: true,
@@ -114,6 +117,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       return { treeLightMode: LIGHT_MODES[(idx + 1) % LIGHT_MODES.length] };
     }),
   toggleCabinLit: () => set((s) => ({ cabinLit: !s.cabinLit })),
+  toggleSnowmanLantern: () => set((s) => ({ snowmanLanternLit: !s.snowmanLanternLit })),
   toggleFrontGate: () => set((s) => ({ frontGateOpen: !s.frontGateOpen })),
   toggleRearGate: () => set((s) => ({ rearGateOpen: !s.rearGateOpen })),
   togglePergolaGate: () => set((s) => ({ pergolaGateOpen: !s.pergolaGateOpen })),

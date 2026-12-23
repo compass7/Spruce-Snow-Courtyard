@@ -36,7 +36,7 @@ import { soundManager } from '../audio/SoundManager';
 const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [
   { id: 'courtyard', label: '庭院主视角' },
   { id: 'tree', label: '圣诞树与雪亭' },
-  { id: 'overview', label: '雪村全景' },
+  { id: 'overview', label: '雪院全景' },
   { id: 'aurora', label: '极光仰望' },
 ];
 

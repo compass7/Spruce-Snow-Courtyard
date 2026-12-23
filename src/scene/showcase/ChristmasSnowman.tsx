@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createCourtyardSnowMaterial, updateSnowLight } from '../../shaders/courtyardSnowShader';
 import { transitionRuntime } from '../../store/useAppModeStore';
 import { envRuntime, useWorldStore } from '../../store/useWorldStore';
+import { soundManager } from '../../audio/SoundManager';
 import { bottomBall, getCourtyardHeight, snowmanBase, snowmanScale } from './courtyardHeight';
 import { getWoolTexture } from './courtyardTextures';
 import { CourtyardLantern } from './CourtyardLantern';
@@ -218,21 +219,52 @@ function makeSnowman() {
   return { snow, details };
 }
 
-export function ChristmasSnowman({ flame }: { flame: THREE.Material }) {
+export function ChristmasSnowman() {
   const model = useMemo(makeSnowman, []);
   const lit = useWorldStore((s) => s.cabinLit);
+  const lanternLit = useWorldStore((s) => s.snowmanLanternLit);
+  const toggleLantern = useWorldStore((s) => s.toggleSnowmanLantern);
   const snow = useMemo(() => {
     const packed = createCourtyardSnowMaterial('roof');
     packed.material.vertexColors = true;
     return packed;
   }, []);
+  const flame = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(4.4, 3.0, 1.2),
+        toneMapped: false,
+      }),
+    [],
+  );
   useFrame(({ clock }) => {
     if (transitionRuntime.activeScene !== 'showcase') return;
-    updateSnowLight(snow.uniforms, clock.elapsedTime, lit);
-    snow.material.emissive.setRGB(0.026, 0.028, 0.035).multiplyScalar(envRuntime.dayNight.nightFactor);
+    const t = clock.elapsedTime;
+    const night = envRuntime.dayNight.nightFactor;
+    updateSnowLight(snow.uniforms, t, lit);
+    snow.material.emissive.setRGB(0.026, 0.028, 0.035).multiplyScalar(night);
+    if (lanternLit) {
+      const flicker = 0.96 + 0.04 * Math.sin(t * 4.7) * Math.cos(t * 2.9);
+      const glow = (0.42 + night * 0.88) * flicker;
+      flame.color.setRGB(4.4 * glow, 3.0 * glow, 1.2 * glow);
+    } else {
+      flame.color.setRGB(0.05, 0.04, 0.04);
+    }
   });
   return (
-    <group position={snowmanBase} rotation-y={facing} scale={snowmanScale}>
+    <group
+      position={snowmanBase}
+      rotation-y={facing}
+      scale={snowmanScale}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.delta > 5) return;
+        toggleLantern();
+        soundManager.playClick();
+      }}
+      onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
+      onPointerOut={() => { document.body.style.cursor = 'auto'; }}
+    >
       <mesh geometry={model.snow} material={snow.material} castShadow receiveShadow />
       {model.details.map(({ color, geometry, wool }) => (
         <mesh key={color} geometry={geometry} castShadow receiveShadow>
@@ -244,7 +276,7 @@ export function ChristmasSnowman({ flame }: { flame: THREE.Material }) {
       ))}
       <group position={lantern}>
         <CourtyardLantern flame={flame} />
-        <pointLight color="#ffbd6d" intensity={lit ? 1.95 * snowmanScale ** 2 : 0}
+        <pointLight color="#ffbd6d" intensity={lanternLit ? 1.95 * snowmanScale ** 2 : 0}
           position={[0, 0.21, 0]} distance={3.8 * snowmanScale} />
       </group>
     </group>

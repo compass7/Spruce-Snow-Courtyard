@@ -17,8 +17,8 @@ export function AlpinePanorama() {
   const skyRef = useRef<THREE.Mesh>(null);
 
   const [duskTex, nightTex] = useLoader(THREE.TextureLoader, [
-    '/textures/courtyard-horizon-dusk.jpg',
-    '/textures/courtyard-horizon-bluehour.jpg',
+    `${import.meta.env.BASE_URL}textures/courtyard-horizon-dusk.jpg`,
+    `${import.meta.env.BASE_URL}textures/courtyard-horizon-bluehour.jpg`,
   ]);
 
   useEffect(() => {

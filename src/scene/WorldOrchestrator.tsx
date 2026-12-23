@@ -25,6 +25,7 @@ const OUT_DURATION = 0.52;
 const IN_DURATION = 0.62;
 
 interface WorldOrchestratorProps {
+  onWarmupProgress?: (progress: number) => void;
   onWarmedUp: () => void;
 }
 
@@ -33,7 +34,7 @@ interface WorldOrchestratorProps {
  * a single shared WebGL Canvas + unified EffectComposer, pre-compiling both worlds'
  * shaders behind the opening curtain so switching between worlds has ZERO stutter.
  */
-export function WorldOrchestrator({ onWarmedUp }: WorldOrchestratorProps) {
+export function WorldOrchestrator({ onWarmupProgress, onWarmedUp }: WorldOrchestratorProps) {
   const { gl, scene, camera } = useThree();
   const activeScene = useAppModeStore((s) => s.activeScene);
   const quality = useWorldStore((s) => s.quality);
@@ -52,11 +53,13 @@ export function WorldOrchestrator({ onWarmedUp }: WorldOrchestratorProps) {
     // Multi-Frame GPU Shader Pre-Warm behind Opening Curtain
     if (!notifiedReadyRef.current && showcaseGroupRef.current && skiGroupRef.current) {
       if (warmupStepRef.current === 0) {
+        onWarmupProgress?.(34);
         showcaseGroupRef.current.visible = false;
         skiGroupRef.current.visible = true;
         scene.fog = null;
         gl.compile(scene, camera);
         warmupStepRef.current = 1;
+        onWarmupProgress?.(64);
         return;
       }
       if (warmupStepRef.current === 1) {
@@ -64,12 +67,14 @@ export function WorldOrchestrator({ onWarmedUp }: WorldOrchestratorProps) {
         showcaseGroupRef.current.visible = true;
         gl.compile(scene, camera);
         warmupStepRef.current = 2;
+        onWarmupProgress?.(92);
         return;
       }
       if (warmupStepRef.current === 2) {
         warmupStepRef.current = 3;
         transitionRuntime.warmedUp = true;
         notifiedReadyRef.current = true;
+        onWarmupProgress?.(100);
         onWarmedUp();
       }
     }

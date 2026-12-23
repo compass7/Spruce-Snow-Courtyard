@@ -25,13 +25,13 @@ function seeded(seed: number) {
 }
 
 function loadRawCedar(): WoodMapPair {
-  const map = texLoader.load('/textures/courtyard-cedar-wood.jpg');
+  const map = texLoader.load(`${import.meta.env.BASE_URL}textures/courtyard-cedar-wood.jpg`);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 8;
 
-  const normalMap = texLoader.load('/textures/courtyard-cedar-normal.jpg');
+  const normalMap = texLoader.load(`${import.meta.env.BASE_URL}textures/courtyard-cedar-normal.jpg`);
   normalMap.wrapS = THREE.RepeatWrapping;
   normalMap.wrapT = THREE.RepeatWrapping;
   normalMap.anisotropy = 8;
@@ -162,7 +162,7 @@ export function getLoosePowder() {
 export function getSnowPBRTextures(): WoodMapPair {
   if (cachedSnowBundle) return cachedSnowBundle;
 
-  const map = texLoader.load('/textures/courtyard-snow-pbr.jpg');
+  const map = texLoader.load(`${import.meta.env.BASE_URL}textures/courtyard-snow-pbr.jpg`);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
@@ -171,7 +171,7 @@ export function getSnowPBRTextures(): WoodMapPair {
   map.repeat.set(1.4, 1.4);
   map.anisotropy = 8;
 
-  const normalMap = texLoader.load('/textures/courtyard-snow-normal.jpg');
+  const normalMap = texLoader.load(`${import.meta.env.BASE_URL}textures/courtyard-snow-normal.jpg`);
   normalMap.wrapS = THREE.RepeatWrapping;
   normalMap.wrapT = THREE.RepeatWrapping;
   normalMap.repeat.set(1.4, 1.4);

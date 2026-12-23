@@ -4,22 +4,19 @@ import { useFrame } from '@react-three/fiber';
 import { envRuntime, useWorldStore } from '../../store/useWorldStore';
 import { transitionRuntime } from '../../store/useAppModeStore';
 import { createCourtyardSnowMaterial, updateSnowLight } from '../../shaders/courtyardSnowShader';
-import { buildFence, buildGateLeaf } from './fenceGeometry';
+import { buildFence, buildFrontGateLeaf, buildFrontPortal, buildGateLeaf, type GateLeaf } from './fenceGeometry';
 import {
-  fenceZ, gatePostX, getCourtyardHeight, pergolaCenter, postZ, rearGateGround, rearGateZ, rightFenceX,
+  fenceZ, frontGateGround, gatePostX, pergolaCenter, postZ, rearGateGround, rearGateZ, rightFenceX,
 } from './courtyardHeight';
 import { cedarMaterial } from './cedarMaterial';
+import { GateWreath } from './GateWreath';
 import { soundManager } from '../../audio/SoundManager';
 
 import { postSnow } from './snowGeometry';
 import { SnowGazebo } from './SnowGazebo';
 import { SnowPergola } from './SnowPergola';
 import { ChristmasSnowman } from './ChristmasSnowman';
-
-// Use one level hinge line across the two uneven snowbanks at the entrance.
-const frontGateGround = (
-  getCourtyardHeight(-gatePostX, fenceZ) + getCourtyardHeight(gatePostX, fenceZ)
-) / 2;
+import { CourtyardMailbox } from './CourtyardMailbox';
 
 // In local space the leaves swing toward -Z, away from the courtyard.
 const gates = [
@@ -33,14 +30,14 @@ const gates = [
 
 interface CourtyardGateProps {
   gate: (typeof gates)[number];
-  leaf: ReturnType<typeof buildGateLeaf>;
+  leaf: GateLeaf;
   cedar: THREE.Material;
   snow: THREE.Material;
   metal: THREE.Material;
 }
 
 function CourtyardGate({ gate, leaf, cedar, snow, metal }: CourtyardGateProps) {
-  const { hingeX, leafWidth } = leaf;
+  const { hingeX, leafWidth, wreath } = leaf;
   const open = useWorldStore((s) => s[gate.open]);
   const toggle = useWorldStore((s) => s[gate.toggle]);
   const leftHinge = useRef<THREE.Group>(null);
@@ -74,17 +71,22 @@ function CourtyardGate({ gate, leaf, cedar, snow, metal }: CourtyardGateProps) {
         >
           <mesh geometry={leaf.wood} material={cedar} castShadow receiveShadow />
           <mesh geometry={leaf.snow} material={snow} castShadow receiveShadow />
-          {[0.22, 1.04].map((y) => (
+          {leaf.iron && <mesh geometry={leaf.iron} material={metal} castShadow />}
+          {leaf.hinges.map((y) => (
             <mesh key={y} material={metal} position={[0, y, 0]}>
               <cylinderGeometry args={[0.06, 0.06, 0.2, 12]} />
             </mesh>
           ))}
-          <mesh position={[leafWidth - 0.08, 0.78, 0]} material={metal}>
+          <mesh position={[leafWidth - 0.08, leaf.latchY, 0]} material={metal}>
             <boxGeometry args={[0.17, 0.115, 0.18]} />
           </mesh>
+          {/* Hang a wreath on both faces, since the two leaves are mirror images. */}
+          {wreath && [-1, 1].map((s) => (
+            <GateWreath key={s} position={[wreath[0], wreath[1], s * wreath[2]]} rotationY={s < 0 ? Math.PI : 0} />
+          ))}
           {/* Keep the spaces between braces clickable as the leaf rotates. */}
-          <mesh position={[leafWidth / 2, 0.67, 0]}>
-            <boxGeometry args={[leafWidth, 1.23, 0.25]} />
+          <mesh position={[leafWidth / 2, leaf.height / 2 + 0.06, 0]}>
+            <boxGeometry args={[leafWidth, leaf.height, 0.25]} />
             <meshBasicMaterial visible={false} />
           </mesh>
         </group>
@@ -117,10 +119,32 @@ export function SnowCourtyardArchitecture() {
 
   const fence = useMemo(buildFence, []);
   const leaf = useMemo(() => buildGateLeaf(gatePostX - 0.13), []);
+  const frontLeaf = useMemo(() => buildFrontGateLeaf(gatePostX - 0.17), []);
+  const portal = useMemo(buildFrontPortal, []);
   const pergolaLeaf = useMemo(() => buildGateLeaf(postZ - 0.15), []);
   const lampCap = useMemo(() => postSnow(0.15, 0.084, 38.2, true), []);
   const fenceLight = useMemo(() => ({ value: 0 }), []);
   const cedar = useMemo(() => cedarMaterial(fenceLight, 'fence'), [fenceLight]);
+
+  const starMat = useMemo(
+    () => new THREE.MeshStandardMaterial({
+      color: '#f2c75c', metalness: 0.55, roughness: 0.3, emissive: '#ffb238', emissiveIntensity: 0.15,
+    }),
+    [],
+  );
+  const starGeometry = useMemo(() => {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 0.075 : 0.18;
+      const a = Math.PI / 2 + (i * Math.PI) / 5;
+      if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    shape.closePath();
+    return new THREE.ExtrudeGeometry(shape, {
+      depth: 0.035, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.014, bevelSegments: 2,
+    }).translate(0, 0, -0.0175);
+  }, []);
 
   // Luminous Wrap-BRDF snow material for roofs, fence rails & post mushrooms!
   const { material: roofSnowMat, uniforms: roofSnowUniforms } = useMemo(
@@ -180,6 +204,7 @@ export function SnowCourtyardArchitecture() {
     const activeGlow = lit ? (0.42 + night * 0.88) * flicker : 0.06;
 
     filamentMat.color.setRGB(4.4 * activeGlow, 3.0 * activeGlow, 1.2 * activeGlow);
+    starMat.emissiveIntensity = lit ? 0.35 + 1.9 * night * flicker : 0.08;
     if (gateSpotRef.current) {
       // Soft high porch SpotLight washing warm amber evenly across the cedar fence & throwing
       // genuine diagonal blue shadows across the shoveled snow path (ZERO bottom-right white glare!)
@@ -214,12 +239,28 @@ export function SnowCourtyardArchitecture() {
           <CourtyardGate
             key={gate.open}
             gate={gate}
-            leaf={gate.open === 'pergolaGateOpen' ? pergolaLeaf : leaf}
+            leaf={gate.open === 'frontGateOpen' ? frontLeaf : gate.open === 'pergolaGateOpen' ? pergolaLeaf : leaf}
             cedar={cedar}
             snow={roofSnowMat}
             metal={darkMetalMat}
           />
         ))}
+
+        {/* Arched entrance portal: string lights and a star mark the main gate. */}
+        <mesh geometry={portal.wood} material={cedar} castShadow receiveShadow />
+        <mesh geometry={portal.snow} material={roofSnowMat} castShadow receiveShadow />
+        <mesh geometry={portal.cable} material={darkMetalMat} />
+        {portal.bulbs.map((p, i) => (
+          <mesh key={i} position={p} material={filamentMat}>
+            <sphereGeometry args={[0.03, 10, 8]} />
+          </mesh>
+        ))}
+        <group position={portal.star} onClick={handleToggleLights}>
+          <mesh geometry={starGeometry} material={starMat} castShadow />
+          <mesh position={[0, -0.21, 0]} material={darkMetalMat}>
+            <cylinderGeometry args={[0.012, 0.012, 0.12, 6]} />
+          </mesh>
+        </group>
         {fence.lamps.map((position, idx) => (
           <group
             key={idx}
@@ -289,7 +330,8 @@ export function SnowCourtyardArchitecture() {
 
       <SnowGazebo snow={roofSnowMat} onToggle={toggleLights} />
       <SnowPergola snow={roofSnowMat} />
-      <ChristmasSnowman flame={filamentMat} />
+      <ChristmasSnowman />
+      <CourtyardMailbox cedar={cedar} snow={roofSnowMat} metal={darkMetalMat} />
     </group>
   );
 }

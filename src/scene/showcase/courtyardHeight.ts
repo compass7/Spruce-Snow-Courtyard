@@ -119,7 +119,7 @@ function undisturbedHeight(x: number, z: number): number {
 }
 
 // Measure the slope before piling up snow, so the drift never lifts the figure.
-const snowmanX = -11.35, snowmanZ = 4.15;
+const snowmanX = -9.35, snowmanZ = 4.15;
 export const snowmanBase = new THREE.Vector3(snowmanX, undisturbedHeight(snowmanX, snowmanZ), snowmanZ);
 export const snowmanScale = 1.16;
 export const bottomBall = { radius: 0.735, height: 0.68, centerY: 0.46 };
@@ -148,3 +148,7 @@ export function getCourtyardHeight(x: number, z: number) {
 export const treeBase = new THREE.Vector3(treeX, getCourtyardHeight(treeX, treeRowZ), treeRowZ);
 export const gazeboCenter = new THREE.Vector3(gazeboX, getCourtyardHeight(gazeboX, treeRowZ) - 0.085, treeRowZ);
 export const pergolaCenter = new THREE.Vector3(pergolaX, getCourtyardHeight(pergolaX, treeRowZ), treeRowZ);
+// Use one level hinge line across the two uneven snowbanks at the entrance.
+export const frontGateGround = (
+  getCourtyardHeight(-gatePostX, fenceZ) + getCourtyardHeight(gatePostX, fenceZ)
+) / 2;

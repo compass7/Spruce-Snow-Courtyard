@@ -5,6 +5,7 @@ import { WorldOrchestrator } from './scene/WorldOrchestrator';
 import { ShowcaseHUD } from './components/ShowcaseHUD';
 import { MontBlancHUD } from './montblanc/ui/MontBlancHUD';
 import { SceneTransitionOverlay } from './components/SceneTransitionOverlay';
+import { OpeningCurtain } from './components/OpeningCurtain';
 import { useAppModeStore } from './store/useAppModeStore';
 import { soundManager } from './audio/SoundManager';
 import { alpineAudio } from './montblanc/audio/AlpineAudio';
@@ -12,21 +13,24 @@ import { OrientationButton, useLandscape } from './components/OrientationButton'
 
 export function App() {
   const [ready, setReady] = useState(false);
+  const [warmupProgress, setWarmupProgress] = useState(12);
   const [curtainRemoved, setCurtainRemoved] = useState(false);
   const activeScene = useAppModeStore((s) => s.activeScene);
   const { rotated, toggle, mapPointer } = useLandscape();
   const orientationButton = <OrientationButton rotated={rotated} onToggle={toggle} />;
 
+  const handleWarmupProgress = useCallback((progress: number) => {
+    setWarmupProgress((prev) => Math.max(prev, progress));
+  }, []);
+
   const handleWarmedUp = useCallback(() => {
+    setWarmupProgress(100);
     setReady(true);
   }, []);
 
-  // Remove opening curtain from DOM cleanly after fade-out finishes
-  useEffect(() => {
-    if (!ready) return;
-    const t = window.setTimeout(() => setCurtainRemoved(true), 560);
-    return () => window.clearTimeout(t);
-  }, [ready]);
+  const handleCurtainExited = useCallback(() => {
+    setCurtainRemoved(true);
+  }, []);
 
   // Unlock procedural Web Audio engines on first user interaction
   useEffect(() => {
@@ -53,7 +57,7 @@ export function App() {
         onPointerMoveCapture={mapPointer}
         shadows="percentage"
         dpr={[1, 2]}
-        camera={{ position: [0.05, 2.22, 14.7], fov: 45, near: 0.25, far: 7200 }}
+        camera={{ position: [0.05, 3.2, 18.8], fov: 45, near: 0.25, far: 7200 }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
@@ -62,7 +66,10 @@ export function App() {
         }}
       >
         <Suspense fallback={null}>
-          <WorldOrchestrator onWarmedUp={handleWarmedUp} />
+          <WorldOrchestrator
+            onWarmupProgress={handleWarmupProgress}
+            onWarmedUp={handleWarmedUp}
+          />
         </Suspense>
       </Canvas>
 
@@ -76,18 +83,11 @@ export function App() {
 
       {/* Opening Curtain (fades smoothly once both worlds' shaders are pre-compiled) */}
       {!curtainRemoved && (
-        <div
-          className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0a1d47] text-white transition-opacity duration-500 ease-out ${
-            ready ? 'opacity-0 pointer-events-none' : 'opacity-100'
-          }`}
-        >
-          <div className="text-2xl font-light tracking-[0.22em]">
-            云杉雪院
-          </div>
-          <div className="mt-4 h-[2px] w-24 overflow-hidden rounded-full bg-white/15">
-            <div className="h-full w-1/2 bg-[#ebd084] animate-pulse" />
-          </div>
-        </div>
+        <OpeningCurtain
+          warmupProgress={warmupProgress}
+          warmedUp={ready}
+          onExited={handleCurtainExited}
+        />
       )}
     </div>
   );

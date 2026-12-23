@@ -23,8 +23,8 @@ export function AlpineTerrain() {
   const lighting = LIGHTING_PRESETS[lightingKey];
 
   const [snowAlbedo, snowNormal] = useLoader(THREE.TextureLoader, [
-    '/textures/courtyard-snow-pbr.jpg',
-    '/textures/courtyard-snow-normal.jpg',
+    `${import.meta.env.BASE_URL}textures/courtyard-snow-pbr.jpg`,
+    `${import.meta.env.BASE_URL}textures/courtyard-snow-normal.jpg`,
   ]);
 
   useEffect(() => {

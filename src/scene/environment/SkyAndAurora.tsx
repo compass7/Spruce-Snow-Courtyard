@@ -32,8 +32,8 @@ export function SkyAndAurora() {
   const auroraBoostRef = useRef(0);
 
   const [blueHourTex, duskTex] = useLoader(THREE.TextureLoader, [
-    '/textures/courtyard-horizon-bluehour.jpg',
-    '/textures/courtyard-horizon-dusk.jpg',
+    `${import.meta.env.BASE_URL}textures/courtyard-horizon-bluehour.jpg`,
+    `${import.meta.env.BASE_URL}textures/courtyard-horizon-dusk.jpg`,
   ]);
 
   useEffect(() => {

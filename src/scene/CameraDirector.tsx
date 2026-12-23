@@ -17,8 +17,8 @@ import { treeBase } from './showcase/courtyardHeight';
  */
 const PRESET_VIEWS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.Vector3; fov: number }> = {
   courtyard: {
-    pos: new THREE.Vector3(0.05, 3.59, 16.8),
-    target: new THREE.Vector3(1.55, 3.48, -2.0),
+    pos: new THREE.Vector3(0.05, 3.95, 20.6),
+    target: new THREE.Vector3(1.25, 3.05, -2.0),
     fov: 46.5,
   },
   tree: {
@@ -33,8 +33,8 @@ const PRESET_VIEWS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.Vec
     fov: 48,
   },
   aurora: {
-    pos: new THREE.Vector3(0.2, 2.8, 13.65),
-    target: new THREE.Vector3(treeBase.x - 0.2, 6.26, treeBase.z),
+    pos: new THREE.Vector3(4.0, 2.45, 11.2),
+    target: new THREE.Vector3(treeBase.x + 0.85, 6.6, treeBase.z),
     fov: 54,
   },
 };

@@ -86,6 +86,115 @@ input[type='range'].nordic-slider::-webkit-slider-thumb:hover {
   animation: frostFlash 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes curtainSnowFall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 14px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 108vh, 0);
+  }
+}
+
+@keyframes curtainStarTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes curtainSpruceSway {
+  0%, 100% {
+    transform: rotate(-1.1deg);
+  }
+  50% {
+    transform: rotate(1.1deg);
+  }
+}
+
+@keyframes curtainStarTopperPulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes curtainBulbTwinkle {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes curtainHaloBreath {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes curtainBarShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.curtain-snowflake {
+  animation-name: curtainSnowFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.curtain-star {
+  animation-name: curtainStarTwinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.curtain-spruce-sway {
+  animation: curtainSpruceSway 4.8s ease-in-out infinite;
+}
+
+.curtain-star-topper {
+  animation: curtainStarTopperPulse 2.4s ease-in-out infinite;
+}
+
+.curtain-bulb {
+  animation: curtainBulbTwinkle 1.9s ease-in-out infinite;
+}
+
+.curtain-halo {
+  animation: curtainHaloBreath 4.2s ease-in-out infinite;
+}
+
+.curtain-bar-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: curtainBarShimmer 1.6s ease-in-out infinite;
+}
+
 .glass-panel {
   background: rgba(10, 19, 34, 0.56);
   backdrop-filter: blur(16px);
