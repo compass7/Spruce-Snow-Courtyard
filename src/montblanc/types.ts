@@ -4,6 +4,89 @@ export type CameraMode = 'cinematic' | 'chase' | 'pov';
 
 export type LightingPreset = 'alpenglow' | 'summit' | 'aurora';
 
+export type SkiCharacterId = 'tang-xuening' | 'xu-zhiang' | 'zhou-mu' | 'lin-yu';
+
+export interface SkiCharacterProfile {
+  id: SkiCharacterId;
+  name: string;
+  gender: 'female' | 'male';
+  boardLabel: '单板' | '双板';
+  tagline: string;
+  jacketColor: string;
+  pantsColor: string;
+  helmetColor: string;
+  accentColor: string;
+  isSnowboard: boolean;
+  backpack?: boolean;
+  hero?: boolean;
+  highDetail?: boolean;
+}
+
+export const DEFAULT_SKI_CHARACTER_ID: SkiCharacterId = 'tang-xuening';
+
+export const SKI_CHARACTERS: SkiCharacterProfile[] = [
+  {
+    id: 'tang-xuening',
+    name: '唐雪柠',
+    gender: 'female',
+    boardLabel: '单板',
+    tagline: '冰蓝猫耳 · 奶油单板',
+    jacketColor: '#accde5',
+    pantsColor: '#9ebed9',
+    helmetColor: '#fff1df',
+    accentColor: '#f99cb5',
+    isSnowboard: true,
+    hero: true,
+    highDetail: true,
+  },
+  {
+    id: 'xu-zhiang',
+    name: '许知昂',
+    gender: 'male',
+    boardLabel: '单板',
+    tagline: '炽红雪服 · 暗灰单板',
+    jacketColor: '#ef3932',
+    pantsColor: '#30303b',
+    helmetColor: '#e9e4df',
+    accentColor: '#ef3932',
+    isSnowboard: true,
+    backpack: false,
+    highDetail: true,
+  },
+  {
+    id: 'zhou-mu',
+    name: '周沐',
+    gender: 'male',
+    boardLabel: '双板',
+    tagline: '钴蓝双板 · 雪杖驰骋',
+    jacketColor: '#1976da',
+    pantsColor: '#b63642',
+    helmetColor: '#202a42',
+    accentColor: '#3b82f6',
+    isSnowboard: false,
+    backpack: false,
+    highDetail: true,
+  },
+  {
+    id: 'lin-yu',
+    name: '林屿',
+    gender: 'male',
+    boardLabel: '单板',
+    tagline: '雾蓝印花 · 越野背包',
+    jacketColor: '#336caa',
+    pantsColor: '#dc842a',
+    helmetColor: '#273142',
+    accentColor: '#dc842a',
+    isSnowboard: true,
+    backpack: true,
+    highDetail: true,
+  },
+];
+
+export function getSkiCharacter(id: SkiCharacterId): SkiCharacterProfile {
+  return SKI_CHARACTERS.find((c) => c.id === id) ?? SKI_CHARACTERS[0];
+}
+
 export interface LandmarkInfo {
   id: string;
   index: number;
@@ -78,11 +161,11 @@ export const MONT_BLANC_LANDMARKS: LandmarkInfo[] = [
   {
     id: 'sunset-lodge',
     index: 5,
-    alpineName: 'SUNSET STATION',
-    chineseName: '阿勒泰日落驿站',
+    alpineName: 'NEBULA CHRISTMAS STATION',
+    chineseName: '星云圣诞驿站',
     elevationM: 1560,
     distanceZ: COURSE_LENGTH,
-    subtitle: '一首歌的时间 · 治愈雪山速通抵达',
+    subtitle: '星云雪道 2,600m · 暖灯热饮圣诞终点站',
   },
 ];
 
@@ -186,4 +269,42 @@ export interface TrailLampPlacement {
   x: number;
   z: number;
   side: 'left' | 'right';
+}
+
+export type GiftKind = 'regular' | 'aerial' | 'boost' | 'magnet' | 'shield';
+export type ToastTone = 'gold' | 'emerald' | 'cyan' | 'rose';
+
+export interface JumpRampSpec {
+  id: string;
+  z: number;
+  x: number;
+  yaw: number;
+  width: number;
+  length: number;
+  height: number;
+  launchVy: number;
+  tier: 'medium' | 'big';
+}
+
+export interface SlopeGiftSpec {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  kind: GiftKind;
+  points: number;
+  rampId?: string;
+}
+
+export interface SlopePedestrianSpec {
+  id: string;
+  z: number;
+  centerOffsetRatio: number;
+  patrolHalfSpan: number;
+  speed: number;
+  phase: number;
+  jacketColor: string;
+  pantsColor: string;
+  hatColor: string;
+  prop?: 'skis' | 'board' | 'camera';
 }

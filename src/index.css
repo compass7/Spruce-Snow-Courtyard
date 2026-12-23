@@ -86,6 +86,144 @@ input[type='range'].nordic-slider::-webkit-slider-thumb:hover {
   animation: frostFlash 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes hitVignetteFlash {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-hit-flash {
+  animation: hitVignetteFlash 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bannerSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-banner-in {
+  animation: bannerSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes finishBurstGlow {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0.28;
+    transform: scale(1);
+  }
+}
+
+.animate-finish-burst {
+  animation: finishBurstGlow 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes merryEntrance {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.88);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.animate-merry-entrance {
+  animation: merryEntrance 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes finishCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-finish-card-in {
+  animation: finishCardIn 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes merryGoldShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.merry-christmas-title {
+  background: linear-gradient(
+    90deg,
+    #fff7d6 0%,
+    #fde08d 22%,
+    #ffb4c2 46%,
+    #fff8e1 62%,
+    #fcd34d 82%,
+    #fff7d6 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 16px rgba(251, 191, 36, 0.55))
+    drop-shadow(0 2px 6px rgba(15, 10, 32, 0.7));
+  animation: merryGoldShimmer 3.8s linear infinite;
+}
+
+@keyframes finishSparkleFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) rotate(0deg) scale(0.7);
+  }
+  14% {
+    opacity: 0.95;
+  }
+  55% {
+    transform: translate3d(var(--flake-drift, 16px), 48cqh, 0) rotate(180deg) scale(1.05);
+  }
+  88% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--flake-drift, 16px) * -0.4), 96cqh, 0) rotate(360deg) scale(0.6);
+  }
+}
+
+.finish-sparkle-flake {
+  animation-name: finishSparkleFall;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  text-shadow: 0 0 10px currentColor;
+  will-change: transform, opacity;
+}
+
 @keyframes curtainSnowFall {
   0% {
     transform: translate3d(0, -10px, 0);
@@ -258,6 +396,22 @@ input[type='range'].nordic-slider::-webkit-slider-thumb:hover {
   .world-hud { --edge: 20px; }
 }
 
+@container (max-width: 639px) {
+  .ski-header { gap: 6px; }
+  .ski-speed { padding: 4px 10px; gap: 6px; }
+  .ski-progress { padding: 5px 10px; }
+  .ski-notice-stack { top: 4px; gap: 4px; }
+  .ski-landmark-banner {
+    padding: 5px 14px;
+    border-radius: 14px;
+    max-width: min(86cqw, 290px);
+  }
+  .ski-landmark-eyebrow { font-size: 9px; letter-spacing: 0.2em; line-height: 1.2; }
+  .ski-landmark-title { font-size: 14px; line-height: 1.25; margin-top: 1px; }
+  .ski-landmark-sub { font-size: 10px; line-height: 1.25; margin-top: 1px; }
+  .ski-trick-toast { padding: 3px 12px; font-size: 11px; }
+}
+
 @container (max-width: 375px) {
   .world-hud { --edge: 8px; }
   .village-actions button svg:is(.lucide-mountain, .lucide-rectangle-horizontal) { display: none; }
@@ -292,10 +446,42 @@ input[type='range'].nordic-slider::-webkit-slider-thumb:hover {
   .ski-header button { padding: 8px; }
   .ski-speed { gap: 5px; padding-inline: 8px; }
   .ski-progress { padding-block: 4px; }
-  .ski-intro { padding: 12px 16px; margin-bottom: 0; background: #19162eb8; }
-  .ski-intro h2 { font-size: 18px; line-height: 24px; margin: 0; }
+  .ski-intro { padding: 10px 14px; margin-bottom: 0; }
+  .ski-intro h2 { font-size: 16px; line-height: 22px; margin: 0; }
   .ski-intro > :is(p, :first-child, :last-child) { display: none; }
-  .ski-center { min-height: 0; }
+  .ski-char-picker { margin-top: 6px; }
+  .ski-char-picker > div:first-child { margin-bottom: 4px; font-size: 10px; }
+  .ski-char-picker > div:last-child { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .ski-char-btn { padding: 4px 6px; gap: 2px; border-radius: 10px; }
+  .ski-center { min-height: 0; position: static; }
+  .ski-notice-stack {
+    top: max(48px, calc(var(--safe-top) + 42px));
+    gap: 4px;
+    z-index: 25;
+  }
+  .ski-landmark-banner {
+    padding: 4px 14px;
+    border-radius: 14px;
+  }
+  .ski-landmark-eyebrow { font-size: 9px; letter-spacing: 0.18em; line-height: 1.15; }
+  .ski-landmark-title { font-size: 14px; line-height: 1.2; margin-top: 1px; }
+  .ski-landmark-sub { display: none; }
+  .ski-trick-toast { padding: 3px 11px; font-size: 11px; }
+  .ski-merry-hero { margin-top: 4px; }
+  .ski-merry-hero .merry-christmas-title { font-size: 2rem; }
+  .ski-finish-card { padding: 10px 16px; max-width: 540px; border-radius: 20px; }
+  .ski-finish-card .merry-christmas-title { font-size: 1.6rem; margin-top: 2px; }
+  .ski-finish-card h3 { font-size: 13px; margin-top: 2px; }
+  .ski-finish-grid {
+    margin-top: 8px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .ski-finish-grid > div { padding: 5px 4px; border-radius: 12px; }
+  .ski-finish-grid > div > div:last-child { font-size: 13px; line-height: 1.2; }
+  .ski-finish-meta { margin-top: 6px; font-size: 11px; }
+  .ski-finish-actions { margin-top: 8px; gap: 8px; }
+  .ski-finish-actions button { padding: 6px 14px; font-size: 12px; }
   .ski-center > .pointer-events-auto {
     max-height: 100%;
     overflow-y: auto;

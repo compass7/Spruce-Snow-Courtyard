@@ -3,7 +3,11 @@ import {
   COURSE_LENGTH,
   FellowRiderSpec,
   FINISH_ELEVATION,
+  GiftKind,
+  JumpRampSpec,
   ScrubCluster,
+  SlopeGiftSpec,
+  SlopePedestrianSpec,
   SnowCannonPlacement,
   SUMMIT_ELEVATION,
   TrailLampPlacement,
@@ -190,7 +194,7 @@ export function getSnowCannons(): SnowCannonPlacement[] {
   return cachedCannons;
 }
 
-/** Six outfits shared across the field, with different lines and turn timings. */
+/** Casual resort skiers distributed mid-to-lower slope; the summit start zone stays strictly solo. */
 export function getFellowRiders(): FellowRiderSpec[] {
   if (cachedRiders) return cachedRiders;
   const rng = seededRand(20261221);
@@ -203,22 +207,22 @@ export function getFellowRiders(): FellowRiderSpec[] {
     ['#993e5b', '#32425d', '#25243b'],
   ];
   const list: FellowRiderSpec[] = [];
-  // Staggered launch group with an open passing line.
-  const leadStarts = [-15.4, -23.8, -19.3];
-  const leadOffsets = [.164, .29, .395];
-  for (let i = 0; i < 24; i++) {
-    const style = i % outfits.length;
+  for (let i = 0; i < 20; i++) {
+    const style = (i + 3) % outfits.length;
     const [jacketColor, pantsColor, helmetColor] = outfits[style];
-    const lead = i < 3;
     list.push({
       id: `rider-${i}`,
-      startZ: lead ? leadStarts[i] : -(66 + (i - 3) * 90 + rng() * 34),
-      baseOffsetRatio: lead ? leadOffsets[i] : (rng() - .5) * 1.12,
-      weaveAmp: lead ? [1.68, 2.1, 1.55][i] : 1.8 + rng() * 3.1,
-      weaveFreq: .46 + rng() * .43,
-      phase: lead ? [-.66, .14, .78][i] : rng() * Math.PI * 2,
-      speedMs: lead ? [10.2, 13.5, 11.9][i] : 7.5 + rng() * 5.2,
-      jacketColor, pantsColor, helmetColor,
+      // First fellow skier begins well beyond the summit launch camera (>235m ahead)
+      // so starting is 100% solo with zero pop-in upon launch.
+      startZ: -(245 + i * 108 + rng() * 34),
+      baseOffsetRatio: (rng() - 0.5) * 1.12,
+      weaveAmp: 1.8 + rng() * 3.1,
+      weaveFreq: 0.46 + rng() * 0.43,
+      phase: rng() * Math.PI * 2,
+      speedMs: 7.5 + rng() * 5.2,
+      jacketColor,
+      pantsColor,
+      helmetColor,
       isSnowboard: style % 3 !== 1,
       backpack: style % 3 === 2,
     });
@@ -283,4 +287,226 @@ export function getTrailLamps(): TrailLampPlacement[] {
   }
   cachedLamps = lamps;
   return cachedLamps;
+}
+
+// =============================================================================
+// INTERACTIVE PLAYABILITY: JUMP RAMPS, CHRISTMAS GIFTS & SLOPE PEDESTRIANS
+// =============================================================================
+
+let cachedRamps: JumpRampSpec[] | null = null;
+let cachedGifts: SlopeGiftSpec[] | null = null;
+let cachedPedestrians: SlopePedestrianSpec[] | null = null;
+
+export function getJumpRamps(): JumpRampSpec[] {
+  if (cachedRamps) return cachedRamps;
+  const defs: { z: number; offsetRatio: number; tier: 'medium' | 'big' }[] = [
+    { z: -175, offsetRatio: 0.16, tier: 'medium' },
+    { z: -435, offsetRatio: -0.18, tier: 'medium' },
+    { z: -720, offsetRatio: -0.12, tier: 'medium' },
+    { z: -985, offsetRatio: 0.04, tier: 'big' },
+    { z: -1235, offsetRatio: 0.2, tier: 'medium' },
+    { z: -1485, offsetRatio: 0.0, tier: 'big' },
+    { z: -1725, offsetRatio: -0.18, tier: 'medium' },
+    { z: -1945, offsetRatio: 0.14, tier: 'big' },
+    { z: -2165, offsetRatio: -0.1, tier: 'medium' },
+    { z: -2355, offsetRatio: 0.06, tier: 'big' },
+    { z: -2495, offsetRatio: 0.0, tier: 'big' },
+  ];
+
+  cachedRamps = defs.map((def, idx) => {
+    const cx = getCourseCenterX(def.z);
+    const hw = getPisteHalfWidth(def.z);
+    const tanX = getCourseTangentX(def.z);
+    const yaw = Math.atan2(-tanX, 1);
+    const isBig = def.tier === 'big';
+    return {
+      id: `ramp-${idx}`,
+      z: def.z,
+      x: cx + def.offsetRatio * hw,
+      yaw,
+      width: isBig ? 7.2 : 5.8,
+      length: isBig ? 14.5 : 11.2,
+      height: isBig ? 2.65 : 1.75,
+      launchVy: isBig ? 13.4 : 10.6,
+      tier: def.tier,
+    };
+  });
+  return cachedRamps;
+}
+
+export interface RampSample {
+  ramp: JumpRampSpec;
+  heightOffset: number;
+  u: number;
+  slopePitch: number;
+}
+
+export function sampleRampSurface(x: number, z: number): RampSample | null {
+  const ramps = getJumpRamps();
+  for (let i = 0; i < ramps.length; i++) {
+    const r = ramps[i];
+    if (z < r.z - 2.0 || z > r.z + r.length + 3.0) continue;
+
+    const fx = -Math.sin(r.yaw);
+    const fz = -Math.cos(r.yaw);
+    const rx = Math.cos(r.yaw);
+    const rz = -Math.sin(r.yaw);
+
+    const dx = x - r.x;
+    const dz = z - r.z;
+    const along = dx * fx + dz * fz;
+    if (along < -r.length || along > 0.35) continue;
+
+    const lat = dx * rx + dz * rz;
+    const halfW = r.width * 0.5;
+    if (Math.abs(lat) > halfW) continue;
+
+    const u = THREE.MathUtils.clamp((along + r.length) / r.length, 0, 1);
+    const edgeT = Math.abs(lat) / halfW;
+    const lateralBlend = 1 - smoothstep(0.84, 1.0, edgeT);
+    const profile = Math.pow(u, 1.62);
+    const heightOffset = profile * r.height * lateralBlend;
+    const dHdAlong = (1.62 * Math.pow(Math.max(0.02, u), 0.62) * r.height) / r.length;
+
+    return {
+      ramp: r,
+      heightOffset,
+      u,
+      slopePitch: Math.atan(dHdAlong * lateralBlend),
+    };
+  }
+  return null;
+}
+
+export function getSlopeGifts(): SlopeGiftSpec[] {
+  if (cachedGifts) return cachedGifts;
+  const list: SlopeGiftSpec[] = [];
+  let seq = 0;
+
+  const pushGroundGift = (z: number, offsetRatio: number, kind: GiftKind, points: number) => {
+    const cx = getCourseCenterX(z);
+    const hw = getPisteHalfWidth(z);
+    const x = cx + THREE.MathUtils.clamp(offsetRatio, -0.72, 0.72) * hw;
+    const groundY = getTerrainHeight(x, z);
+    list.push({
+      id: `gift-${seq++}`,
+      x,
+      y: groundY + 0.98,
+      z,
+      kind,
+      points,
+    });
+  };
+
+  const carvingArcs: { startZ: number; count: number; stepZ: number; startRatio: number; endRatio: number }[] = [
+    { startZ: -62, count: 4, stepZ: 16, startRatio: -0.25, endRatio: 0.12 },
+    { startZ: -255, count: 4, stepZ: 17, startRatio: 0.34, endRatio: -0.24 },
+    { startZ: -520, count: 4, stepZ: 17, startRatio: -0.35, endRatio: 0.25 },
+    { startZ: -635, count: 3, stepZ: 16, startRatio: 0.28, endRatio: -0.1 },
+    { startZ: -815, count: 4, stepZ: 17, startRatio: -0.34, endRatio: 0.32 },
+    { startZ: -1095, count: 4, stepZ: 16, startRatio: 0.32, endRatio: -0.22 },
+    { startZ: -1340, count: 4, stepZ: 17, startRatio: -0.28, endRatio: 0.22 },
+    { startZ: -1595, count: 3, stepZ: 17, startRatio: 0.24, endRatio: -0.24 },
+    { startZ: -1820, count: 4, stepZ: 16, startRatio: -0.28, endRatio: 0.2 },
+    { startZ: -2045, count: 4, stepZ: 16, startRatio: 0.22, endRatio: -0.2 },
+    { startZ: -2245, count: 3, stepZ: 16, startRatio: -0.18, endRatio: 0.16 },
+  ];
+
+  for (const arc of carvingArcs) {
+    for (let i = 0; i < arc.count; i++) {
+      const t = arc.count > 1 ? i / (arc.count - 1) : 0.5;
+      const z = arc.startZ - i * arc.stepZ;
+      const ratio = THREE.MathUtils.lerp(arc.startRatio, arc.endRatio, t);
+      pushGroundGift(z, ratio, 'regular', 120);
+    }
+  }
+
+  const ramps = getJumpRamps();
+  const cruiseSpeed = 20.5;
+  const gravity = 15.2;
+  ramps.forEach((ramp, rIdx) => {
+    const fx = -Math.sin(ramp.yaw);
+    const fz = -Math.cos(ramp.yaw);
+    const lipBaseY = getTerrainHeight(ramp.x, ramp.z) + ramp.height;
+    const dists = ramp.tier === 'big' ? [10.5, 19.0, 27.5] : rIdx % 2 === 0 ? [9.5, 16.5] : [12.0];
+
+    for (const dist of dists) {
+      const gx = ramp.x + fx * dist;
+      const gz = ramp.z + fz * dist;
+      const tFlight = dist / cruiseSpeed;
+      const arcY = lipBaseY + ramp.launchVy * tFlight - 0.5 * gravity * tFlight * tFlight - 0.2;
+      const groundY = getTerrainHeight(gx, gz);
+      list.push({
+        id: `gift-${seq++}`,
+        x: gx,
+        y: Math.max(groundY + 1.5, arcY),
+        z: gz,
+        kind: 'aerial',
+        points: 260,
+        rampId: ramp.id,
+      });
+    }
+  });
+
+  const specials: { z: number; ratio: number; kind: 'boost' | 'magnet' | 'shield' }[] = [
+    { z: -325, ratio: 0.08, kind: 'boost' },
+    { z: -485, ratio: -0.22, kind: 'shield' },
+    { z: -600, ratio: 0.18, kind: 'magnet' },
+    { z: -900, ratio: -0.16, kind: 'boost' },
+    { z: -1160, ratio: 0.14, kind: 'shield' },
+    { z: -1395, ratio: -0.1, kind: 'magnet' },
+    { z: -1655, ratio: 0.2, kind: 'boost' },
+    { z: -1875, ratio: -0.15, kind: 'shield' },
+    { z: -2095, ratio: 0.12, kind: 'magnet' },
+    { z: -2295, ratio: -0.05, kind: 'boost' },
+  ];
+
+  for (const sp of specials) {
+    pushGroundGift(sp.z, sp.ratio, sp.kind, 220);
+  }
+
+  cachedGifts = list;
+  return cachedGifts;
+}
+
+export function getSlopePedestrians(): SlopePedestrianSpec[] {
+  if (cachedPedestrians) return cachedPedestrians;
+  const defs: Omit<SlopePedestrianSpec, 'id'>[] = [
+    { z: -290, centerOffsetRatio: -0.34, patrolHalfSpan: 2.6, speed: 1.05, phase: 0.3, jacketColor: '#d96b43', pantsColor: '#2e3444', hatColor: '#f3e5ce', prop: 'skis' },
+    { z: -575, centerOffsetRatio: 0.32, patrolHalfSpan: 0, speed: 0, phase: 1.1, jacketColor: '#3f7c8a', pantsColor: '#2a303d', hatColor: '#e2a944', prop: 'camera' },
+    { z: -865, centerOffsetRatio: 0.28, patrolHalfSpan: 3.0, speed: 1.15, phase: 2.4, jacketColor: '#b83e54', pantsColor: '#313646', hatColor: '#efe6d8', prop: 'board' },
+    { z: -1130, centerOffsetRatio: -0.26, patrolHalfSpan: 2.8, speed: 1.1, phase: 0.9, jacketColor: '#e29e38', pantsColor: '#283142', hatColor: '#2b3d59', prop: 'skis' },
+    { z: -1370, centerOffsetRatio: 0.24, patrolHalfSpan: 2.4, speed: 1.0, phase: 4.1, jacketColor: '#4c72a8', pantsColor: '#292e3b', hatColor: '#d9534f', prop: 'board' },
+    { z: -1625, centerOffsetRatio: -0.22, patrolHalfSpan: 3.1, speed: 1.2, phase: 1.8, jacketColor: '#2f8a78', pantsColor: '#293242', hatColor: '#f2dec0', prop: 'skis' },
+    { z: -1855, centerOffsetRatio: 0.22, patrolHalfSpan: 2.5, speed: 1.05, phase: 3.3, jacketColor: '#c95c48', pantsColor: '#2d3342', hatColor: '#324861', prop: 'camera' },
+    { z: -2075, centerOffsetRatio: -0.24, patrolHalfSpan: 2.9, speed: 1.15, phase: 0.6, jacketColor: '#8d4c68', pantsColor: '#2d3240', hatColor: '#f4e8d2', prop: 'board' },
+    { z: -2260, centerOffsetRatio: 0.26, patrolHalfSpan: 2.6, speed: 1.1, phase: 2.7, jacketColor: '#d48d3b', pantsColor: '#2a3140', hatColor: '#b83b36', prop: 'skis' },
+    { z: -2425, centerOffsetRatio: -0.28, patrolHalfSpan: 0, speed: 0, phase: 4.6, jacketColor: '#457b9d', pantsColor: '#2c3342', hatColor: '#f1e3cc', prop: 'camera' },
+  ];
+
+  cachedPedestrians = defs.map((d, idx) => ({
+    id: `ped-${idx}`,
+    ...d,
+  }));
+  return cachedPedestrians;
+}
+
+export function pedestrianPos(
+  p: SlopePedestrianSpec,
+  seconds: number,
+): { x: number; z: number; headingY: number; walkCycle: number } {
+  const cx = getCourseCenterX(p.z);
+  const hw = getPisteHalfWidth(p.z);
+  const baseX = cx + p.centerOffsetRatio * hw;
+  if (p.patrolHalfSpan <= 0.01 || p.speed <= 0.01) {
+    const facing = p.centerOffsetRatio > 0 ? -Math.PI * 0.55 : Math.PI * 0.55;
+    return { x: baseX, z: p.z, headingY: facing, walkCycle: 0 };
+  }
+  const omega = p.speed / Math.max(1.2, p.patrolHalfSpan);
+  const theta = seconds * omega + p.phase;
+  const offset = Math.sin(theta) * p.patrolHalfSpan;
+  const vx = Math.cos(theta) * p.patrolHalfSpan * omega;
+  const x = THREE.MathUtils.clamp(baseX + offset, cx - hw + 2.0, cx + hw - 2.0);
+  const headingY = vx >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+  return { x, z: p.z, headingY, walkCycle: seconds * p.speed * 4.5 + p.phase };
 }

@@ -17,6 +17,9 @@ export function createSnowMarks() {
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
       vertexShader: `
       varying vec2 vUv;
       void main() {
@@ -57,6 +60,9 @@ export function createSnowMarks() {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
       vertexShader: `
       varying vec2 vUv;
       void main() {
@@ -119,7 +125,7 @@ export function createSnowMarks() {
   }
 
   function contact(x: number, y: number, z: number, yaw: number) {
-    dummy.position.set(x, y + 0.024, z);
+    dummy.position.set(x, y + 0.045, z);
     alignToSlope(dummy, getTerrainNormal(x, z, normal), yaw, 0);
     dummy.updateMatrix();
     shadow.setMatrixAt(shadow.count++, dummy.matrix);
@@ -139,7 +145,7 @@ export function createSnowMarks() {
     for (let i = 0; i < segments; i++) {
       const back = i * 0.51;
       const wx = riderX(r, time - back / r.speedMs, z + back);
-      const wy = getTerrainHeight(wx, z + back) + 0.026;
+      const wy = getTerrainHeight(wx, z + back) + 0.045;
       for (let j = 0; j < tracksPerRider; j++) {
         const v = ((strip + j) * segments + i) * 2;
         const center = wx + (r.isSnowboard ? 0 : (j * 2 - 1) * footX);

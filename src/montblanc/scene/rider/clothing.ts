@@ -7,10 +7,12 @@ export interface Outfit {
   isSnowboard: boolean;
   backpack?: boolean;
   hero?: boolean;
+  highDetail?: boolean;
 }
 
 export const iceBlue: Outfit = {
   hero: true,
+  highDetail: true,
   jacketColor: '#accde5',
   pantsColor: '#9ebed9',
   helmetColor: '#fff1df',
@@ -100,7 +102,7 @@ const sleeve: Ring[] = [
 ];
 
 function hood(s: Surface, o: Outfit, far: boolean) {
-  const n = far ? 8 : o.hero ? 36 : 16;
+  const n = far ? 8 : o.hero ? 36 : o.highDetail ? 28 : 16;
   // The volume wraps the collar at the sides and drapes down the back between the shoulders.
   s.part(Joint.Jacket, o.jacketColor, Finish.Fabric, [0, 0.458, 0.067], [0.36, 0, 0]);
   s.rings(
@@ -197,7 +199,7 @@ function pack(s: Surface) {
 }
 
 export function clothing(s: Surface, o: Outfit, far: boolean) {
-  const n = o.hero ? 28 : far ? 8 : 14;
+  const n = o.hero || o.highDetail ? 28 : far ? 8 : 14;
   const detailed = !far && o.hero;
   function shell(profile: Ring[], phase: number, depth: number, width = n) {
     const rows = far ? profile.filter((_, i) => i % 4 === 0 || i === profile.length - 1) : profile;

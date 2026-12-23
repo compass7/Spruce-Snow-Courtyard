@@ -59,11 +59,18 @@ export function riderMaterial() {
           if (colorway > .88) diffuseColor.rgb = vec3(.52,.214,.069);
         }
         roughnessFactor = lens ? .13 : metal ? .29 : hair ? .49 : abs(vFinish-6.) < .4 ? .48 : .82;
-        if ((vFinish < 1.5 || shell) && vViewPosition.z < 7.) {
-          vec3 q = fract(floor(vCloth * (fleece ? 330. : 560.)) * .1031);
-          q += dot(q, q.yzx + 33.33);
-          float noise = fract((q.x + q.y) * q.z) - .5;
-          diffuseColor.rgb *= 1. + noise * (fleece ? .29 : .085);
+        vec3 clothFw = fwidth(vCloth);
+        float clothMaxFw = max(clothFw.x, max(clothFw.y, clothFw.z));
+        if ((vFinish < 1.5 || shell) && vViewPosition.z < 6.5) {
+          float weaveScale = fleece ? 220. : 300.;
+          float weaveAA = (1. - smoothstep(0.45, 1.35, clothMaxFw * weaveScale))
+            * (1. - smoothstep(3.2, 6.5, vViewPosition.z));
+          if (weaveAA > 0.01) {
+            vec3 q = fract(floor(vCloth * weaveScale) * .1031);
+            q += dot(q, q.yzx + 33.33);
+            float noise = fract((q.x + q.y) * q.z) - .5;
+            diffuseColor.rgb *= 1. + noise * (fleece ? .22 : .065) * weaveAA;
+          }
         }
       `,
         )
@@ -78,7 +85,7 @@ export function riderMaterial() {
           '#include <opaque_fragment>',
           `
         vec3 eye = normalize(vViewPosition);
-        float edge = pow(1. - clamp(dot(normal,eye),0.,1.), fleece ? 1.65 : 3.);
+        float edge = pow(max(0.0001, 1. - clamp(dot(normal,eye),0.,1.)), fleece ? 1.65 : 3.);
         vec3 worldN = inverseTransformDirection(normal, viewMatrix);
         float key = smoothstep(-.38, .58, dot(worldN, normalize(vec3(-.6, .68, -.36))));
         float sky = max(0.,dot(worldN,normalize(vec3(-.52,.86,.34))));
@@ -86,7 +93,7 @@ export function riderMaterial() {
           // Small bias folds cut diagonally across the larger sculpted ones.
           vec3 f = vCloth;
           float fold = (f.y + .032*sin(25.*f.x + 14.*f.y) + .24*f.z)*99.;
-          float trough = pow(.5+.5*sin(fold), 4.);
+          float trough = pow(max(0.0001, .5+.5*sin(fold)), 4.);
           float zone = smoothstep(.1,.95, .5+.5*cos(32.*f.y+18.*f.x-12.*f.z));
           outgoingLight += diffuseColor.rgb*snowBounce*(.34+.69*sky);
           outgoingLight *= 1.+zone*(.118*cos(fold)-.265*trough);
@@ -101,6 +108,7 @@ export function riderMaterial() {
       `,
         );
   };
+  material.customProgramCacheKey = () => 'alpine-rider-skin-v2';
   return { material, bounce, rim };
 }
 

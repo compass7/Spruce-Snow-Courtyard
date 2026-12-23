@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {
   gazeboCenter, pergolaCenter, postX, postZ, benchOffset, benchLength,
-  leftSpruce, treeBase, gatePostX, fenceZ, snowmanBase, snowmanScale, bottomBall,
+  leftSpruce, treeBase, gatePostX, fenceZ, frontFenceLeftX, frontFenceRightX,
+  snowmanBase, snowmanScale, bottomBall,
 } from '../scene/showcase/courtyardHeight';
 import { getLoosePowder, getSnowPBRTextures } from '../scene/showcase/courtyardTextures';
 import { envRuntime } from '../store/useWorldStore';
@@ -86,7 +87,10 @@ const terrainDetail = /* glsl */ `
   ao *= 1. - .51 * exp(-dot(treeLocal,treeLocal) * .38);
   ao *= 1. - .38 * exp(-11. * snowmanGap) - .14 * exp(-3. * snowmanGap);
   ao *= 1. - .46 * exp(-dot(toSpruce,toSpruce) * .63) - .35 * exp(-dot(toSpruce,toSpruce) * 9.);
-  ao *= 1. - .32 * exp(-dot(gate,gate) * 13.) - .21 * exp(-gate.y*gate.y*3.4) * smoothstep(-.25,.45,gate.x);
+  float frontFenceMask = smoothstep(-.25, .45, gate.x)
+    * smoothstep(${frontFenceLeftX - 0.45}, ${frontFenceLeftX + 0.25}, ground.x)
+    * smoothstep(${frontFenceRightX + 0.45}, ${frontFenceRightX - 0.25}, ground.x);
+  ao *= 1. - .32 * exp(-dot(gate,gate) * 13.) - .21 * exp(-gate.y*gate.y*3.4) * frontFenceMask;
   ao *= 1. - .56 * exp(-deckDistanceSq * 13.);
   ao *= 1. - .39 * exp(-dot(bench,bench) * 6.);
   ao *= 1. - .51 * exp(-dot(foot,foot) * 7.) - .12 * exp(-dot(pergola,pergola) * .34);
@@ -283,6 +287,6 @@ export function createCourtyardSnowMaterial(mode: 'terrain' | 'roof' | 'bough') 
       `);
     }
   };
-  material.customProgramCacheKey = () => `courtyard-snow-${mode}-v16`;
+  material.customProgramCacheKey = () => `courtyard-snow-${mode}-v17`;
   return { material, uniforms };
 }

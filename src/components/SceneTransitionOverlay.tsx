@@ -70,7 +70,7 @@ export function SceneTransitionOverlay() {
             <>
               <Mountain className="w-3.5 h-3.5" />
               <span className="text-[11px] font-medium uppercase tracking-[0.28em]">
-                ALPENSTERN · SWISS ALPS · 3,180 M
+                NEBULA PISTE · 2,600 M
               </span>
               <Snowflake className="w-3.5 h-3.5" />
             </>
@@ -92,11 +92,7 @@ export function SceneTransitionOverlay() {
               : 'text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.55)]'
           }`}
         >
-          {isGoingToSki
-            ? needsFrostSweep
-              ? '寒霜降临 · 阿尔卑斯星松雪道'
-              : '前往阿尔卑斯 · 星松雪道'
-            : '返回云杉雪院'}
+          {isGoingToSki ? '进入星云雪道' : '返回云杉雪院'}
         </div>
 
         <div className="mt-4 h-[2px] w-28 overflow-hidden rounded-full bg-white/25">

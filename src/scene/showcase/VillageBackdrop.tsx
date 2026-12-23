@@ -6,7 +6,7 @@ import { transitionRuntime } from '../../store/useAppModeStore';
 import { createCourtyardSnowMaterial, updateSnowLight } from '../../shaders/courtyardSnowShader';
 import { roofSnow } from './snowGeometry';
 import { getCourtyardHeight, leftSpruce, rearGateZ } from './courtyardHeight';
-import { forestXOutsideFence } from './fenceGeometry';
+import { courtyardFenceClearance, forestXOutsideFence } from './fenceGeometry';
 import {
   getBarkTexture,
   getDarkEvergreenBoughTextures,
@@ -443,6 +443,55 @@ export function VillageBackdrop() {
     const trunks: { pos: THREE.Vector3; scale: THREE.Vector3 }[] = [];
     const boughs: { pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3 }[] = [];
 
+    const addForestSpruce = (
+      x: number,
+      z: number,
+      h: number,
+      r: number,
+      tiers = 10,
+      dense = false,
+    ) => {
+      const y = getCourtyardHeight(x, z) - 0.25;
+
+      trunks.push({
+        pos: new THREE.Vector3(x, y + h * 0.36, z),
+        scale: new THREE.Vector3(r * 0.065, h * 0.72, r * 0.065),
+      });
+
+      const startFrac = dense ? 0.08 : 0.1;
+      const spanFrac = dense ? 0.88 : 0.84;
+      const widthMul = dense ? 1.04 : 0.96;
+      for (let t = 0; t < tiers; t++) {
+        const s = t / (tiers - 1);
+        const ty = y + h * (startFrac + s * spanFrac);
+        const tr = r * (1.16 * (1 - Math.pow(s, 0.85)) + 0.16);
+        const spokes = dense
+          ? s < 0.52
+            ? 8
+            : s < 0.8
+              ? 6
+              : 4
+          : t < 5
+            ? 5
+            : t < 8
+              ? 4
+              : 3;
+        const yawBase = rng() * Math.PI * 2 + t * 2.39996;
+
+        for (let k = 0; k < spokes; k++) {
+          const yaw = yawBase + (k / spokes) * Math.PI * 2 + (rng() - 0.5) * 0.24;
+          const pitch = 0.32 * (1 - s * 1.45);
+          boughs.push({
+            pos: new THREE.Vector3(x, ty, z),
+            rot: new THREE.Euler(pitch, yaw, 0, 'YXZ'),
+            scale: new THREE.Vector3(tr * widthMul, tr * 0.88, tr * 1.18),
+          });
+        }
+      }
+    };
+
+    const placedTrees: { x: number; z: number }[] = [];
+
     for (let i = 0; i < 115; i++) {
       const angle = rng() * Math.PI * 2;
       const dist = 20.5 + Math.pow(rng(), 0.82) * 34;
@@ -455,40 +504,57 @@ export function VillageBackdrop() {
       // Keep sightline to the Left-Third Alpine Chalets 100% open!
       if (x < -4.5 && x > -16 && z > -14 && z < 4) continue;
       if (Math.hypot(x + 10.2, z + 11.4) < 7.6) continue;
-      if (Math.hypot(x + 19.8, z + 21.0) < 7.5) continue;
-      if (Math.hypot(x - 17.0, z + 19.5) < 7.5) continue;
+      if (Math.hypot(x + 19.8, z + 23.0) < 7.5) continue;
+      if (Math.hypot(x - 17.0, z + 20.5) < 7.5) continue;
 
       const h = 6.2 + rng() * 5.8;
       const r = h * (0.28 + rng() * 0.07);
       // Set back trees beside the new cross-fence without crowding the gate.
       if (Math.abs(x) > 16) x = forestXOutsideFence(x, z, r);
-      else if (Math.abs(z - rearGateZ) < 2 * r + 1.6) z = rearGateZ - 2 * r - 1.6;
-      const y = getCourtyardHeight(x, z) - 0.25;
+      else if (z < 0 && z > rearGateZ - 2 * r - 1.6) z = rearGateZ - 2 * r - 1.6;
+      addForestSpruce(x, z, h, r);
+      placedTrees.push({ x, z });
+    }
 
-      trunks.push({
-        pos: new THREE.Vector3(x, y + h * 0.36, z),
-        scale: new THREE.Vector3(r * 0.065, h * 0.72, r * 0.065),
-      });
+    // Light outer spruce supplement around the existing perimeter forest
+    const outerRng = createSeededRandom(942026);
+    const canPlaceOuterSpruce = (x: number, z: number, r: number, minGap: number) => {
+      // Keep front entrance and camera sightlines unobstructed
+      if (z > 8 && Math.abs(x) < 22 + Math.max(0, z - 10) * 0.45) return false;
+      // Keep immediate rear gate exit lane clear
+      if (z < 12 && z > -47 && Math.abs(x) < 6.8) return false;
+      // Stay cleanly outside the courtyard fence perimeter
+      if (courtyardFenceClearance(x, z) < 2 * r + 2.0) return false;
+      for (let j = 0; j < placedTrees.length; j++) {
+        if (Math.hypot(x - placedTrees[j].x, z - placedTrees[j].z) < minGap) return false;
+      }
+      return true;
+    };
 
-      const tiers = 10;
-      for (let t = 0; t < tiers; t++) {
-        const s = t / (tiers - 1);
-        const ty = y + h * (0.1 + s * 0.84);
-        const tr = r * (1.16 * (1 - Math.pow(s, 0.85)) + 0.16);
-        const spokes = t < 5 ? 5 : t < 8 ? 4 : 3;
-        const yawBase = rng() * Math.PI * 2 + t * 2.39996;
-
-        for (let k = 0; k < spokes; k++) {
-          const yaw = yawBase + (k / spokes) * Math.PI * 2 + (rng() - 0.5) * 0.24;
-          const pitch = 0.32 * (1 - s * 1.45);
-          boughs.push({
-            pos: new THREE.Vector3(x, ty, z),
-            rot: new THREE.Euler(pitch, yaw, 0, 'YXZ'),
-            scale: new THREE.Vector3(tr * 0.96, tr * 0.88, tr * 1.18),
-          });
+    const supplementCount = 48;
+    const forestCenterX = -0.8;
+    const forestCenterZ = -12.5;
+    for (let i = 0; i < supplementCount; i++) {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const angle = ((i + outerRng() * 0.88) / supplementCount) * Math.PI * 2;
+        const radialT = outerRng();
+        const rx = 31 + radialT * 26;
+        const rz = 29 + (radialT * 0.72 + outerRng() * 0.28) * 24;
+        const x = forestCenterX + Math.cos(angle) * rx;
+        const z = forestCenterZ + Math.sin(angle) * rz;
+        const h = 6.2 + outerRng() * 5.8;
+        const r = h * (0.28 + outerRng() * 0.065);
+        if (canPlaceOuterSpruce(x, z, r, 6.8)) {
+          addForestSpruce(x, z, h, r, 9);
+          placedTrees.push({ x, z });
+          break;
         }
       }
     }
+
+    // Large dense rear-left courtyard spruce & smaller rear-right spruce matching outer forest spruces
+    addForestSpruce(-9.2, -24.1, 12.2, 3.45, 18, true);
+    addForestSpruce(14.2, -30.2, 2.8, 0.825, 11, true);
 
     return { trunks, boughs };
   }, []);
@@ -600,7 +666,7 @@ export function VillageBackdrop() {
       {/* Neighboring Village Chalets for Concept 03 Panoramic Village Composition */}
       <SnowAlpineChalet
         x={-19.8}
-        z={-21.0}
+        z={-23.0}
         rotY={0.52}
         scale={0.84}
         logMat={logMat}
@@ -611,7 +677,7 @@ export function VillageBackdrop() {
       />
       <SnowAlpineChalet
         x={17.0}
-        z={-19.5}
+        z={-20.5}
         rotY={-0.48}
         scale={0.84}
         logMat={logMat}

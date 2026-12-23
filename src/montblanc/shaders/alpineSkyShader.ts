@@ -16,6 +16,7 @@ export function createAlpineSkyMaterial(
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    depthFunc: THREE.LessEqualDepth,
     fog: false,
     uniforms: {
       uTime: { value: 0 },
@@ -34,7 +35,8 @@ export function createAlpineSkyMaterial(
       varying vec3 vWorldDir;
       void main() {
         vWorldDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = clipPos.xyww;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -87,7 +89,7 @@ export function createAlpineSkyMaterial(
         }
 
         // Seamless panoramic distant rolling Altay snowy mountains projected onto lower horizon band
-        float azimuth = atan(dir.x, -dir.z);
+        float azimuth = atan(dir.x, abs(dir.x) < 1e-5 && abs(dir.z) < 1e-5 ? -1.0 : -dir.z);
         float panoU = (azimuth / (2.0 * 3.14159265)) * 2.0 + 0.5;
         float panoV = clamp((dir.y + 0.14) / 0.36, 0.01, 0.99);
 
@@ -123,7 +125,7 @@ export function createAlpineSkyMaterial(
 
         // CRISP REFINED LOW-ANGLE GOLDEN SUNSET SUN DISC + DELICATE MIE HALO (matches video & Concept 03!)
         vec3 sunDirN = normalize(uSunDir);
-        float sunDot = max(dot(dir, sunDirN), 0.0);
+        float sunDot = max(dot(dir, sunDirN), 0.0001);
         float sunCore = smoothstep(0.99935, 0.99985, sunDot);
         float sunInnerHalo = pow(sunDot, 240.0) * (uIsSunset > 0.5 ? 0.52 : 0.3);
         float sunWideGlow = pow(sunDot, 22.0) * (uIsSunset > 0.5 ? 0.34 : 0.16);

@@ -32,7 +32,7 @@ function hair(s: Surface) {
 }
 
 export function headgear(s: Surface, o: Outfit, far: boolean) {
-  const n = o.hero ? 36 : far ? 10 : 18;
+  const n = o.hero ? 36 : o.highDetail ? 28 : far ? 10 : 18;
   s.part(Joint.Head, '#202130', Finish.Fabric).oval([0, -0.06, -0.017], [0.112, 0.132, 0.122], n, 9);
   if (o.hero) hair(s);
   const cover = o.hero ? Finish.Fleece : Finish.Rubber;

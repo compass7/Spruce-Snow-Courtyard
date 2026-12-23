@@ -1,12 +1,18 @@
 import { create } from 'zustand';
+import { getCourseCenterX, getTerrainHeight } from './terrain';
 import {
   CameraMode,
   COURSE_LENGTH,
+  DEFAULT_SKI_CHARACTER_ID,
   GamePhase,
+  GiftKind,
   LandmarkInfo,
   LightingPreset,
   MONT_BLANC_LANDMARKS,
+  SKI_CHARACTERS,
+  SkiCharacterId,
   SUMMIT_ELEVATION,
+  ToastTone,
 } from './types';
 
 export interface ActiveBanner {
@@ -18,6 +24,7 @@ export interface TrickToast {
   id: number;
   label: string;
   points: number;
+  tone: ToastTone;
 }
 
 interface MontBlancState {
@@ -25,6 +32,7 @@ interface MontBlancState {
   prevPhaseBeforeAerial: GamePhase;
   cameraMode: CameraMode;
   lighting: LightingPreset;
+  selectedCharacterId: SkiCharacterId;
   soundEnabled: boolean;
   musicEnabled: boolean;
   showAerialRoute: boolean;
@@ -41,21 +49,26 @@ interface MontBlancState {
   highScore: number;
   flowCombo: number;
   overtakes: number;
+  giftsCollected: number;
+  rampsHit: number;
+  collisions: number;
   airTimeTotal: number;
   elapsedSec: number;
-  integrity: number; // 0..3 balance gauge (restores smoothly in healing mode!)
+  integrity: number;
   isAirborne: boolean;
   isCarving: boolean;
   isBraking: boolean;
   isTucking: boolean;
+  boostTimer: number;
+  magnetTimer: number;
+  hasShield: boolean;
+  hitFlashId: number;
   runId: number;
 
-  // Documentary milestone banner & trick feedback
   activeBanner: ActiveBanner | null;
   visitedLandmarks: Record<string, boolean>;
   trickToast: TrickToast | null;
 
-  // Actions
   startFromIntro: () => void;
   restartRun: () => void;
   resetToIntro: () => void;
@@ -68,6 +81,7 @@ interface MontBlancState {
   setCameraMode: (mode: CameraMode) => void;
   cycleLighting: () => void;
   setLighting: (preset: LightingPreset) => void;
+  setSelectedCharacter: (id: SkiCharacterId) => void;
   setSoundEnabled: (enabled: boolean) => void;
   toggleSound: () => void;
   toggleMusic: () => void;
@@ -84,9 +98,22 @@ interface MontBlancState {
     isBraking: boolean;
     isTucking: boolean;
     flowCombo?: number;
+    boostTimer?: number;
+    magnetTimer?: number;
+    hasShield?: boolean;
   }) => void;
 
-  addScore: (points: number, label?: string, airSec?: number, isOvertake?: boolean) => void;
+  addScore: (
+    points: number,
+    label?: string,
+    airSec?: number,
+    isOvertake?: boolean,
+    tone?: ToastTone,
+  ) => void;
+  collectGift: (points: number, label: string, kind: GiftKind) => void;
+  recordRampLaunch: () => void;
+  collideWithPerson: (penaltyPoints: number, label: string) => void;
+  absorbShieldHit: (label: string) => void;
   hitHazard: () => void;
   triggerLandmark: (landmark: LandmarkInfo) => void;
   clearBanner: () => void;
@@ -97,6 +124,25 @@ interface MontBlancState {
 let toastSeq = 0;
 
 const MB_HIGH_SCORE_KEY = 'altay_sunset_snowboard_highscore_v2';
+const MB_CHARACTER_KEY = 'altay_sunset_ski_character_v1';
+
+function loadSelectedCharacter(): SkiCharacterId {
+  try {
+    const raw = localStorage.getItem(MB_CHARACTER_KEY) as SkiCharacterId | null;
+    if (raw && SKI_CHARACTERS.some((c) => c.id === raw)) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_SKI_CHARACTER_ID;
+}
+
+function saveSelectedCharacter(id: SkiCharacterId) {
+  try {
+    localStorage.setItem(MB_CHARACTER_KEY, id);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadHighScore(): number {
   try {
@@ -118,8 +164,9 @@ function saveHighScore(val: number) {
 export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   phase: 'intro',
   prevPhaseBeforeAerial: 'intro',
-  cameraMode: 'cinematic', // Insta360 X6 dynamic wide-angle follow cam!
-  lighting: 'alpenglow',   // Default: Sunset Pink Alpenglow matching reference video!
+  cameraMode: 'cinematic',
+  lighting: 'alpenglow',
+  selectedCharacterId: loadSelectedCharacter(),
   soundEnabled: true,
   musicEnabled: true,
   showAerialRoute: true,
@@ -135,6 +182,9 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   highScore: loadHighScore(),
   flowCombo: 1,
   overtakes: 0,
+  giftsCollected: 0,
+  rampsHit: 0,
+  collisions: 0,
   airTimeTotal: 0,
   elapsedSec: 0,
   integrity: 3,
@@ -142,6 +192,10 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   isCarving: false,
   isBraking: false,
   isTucking: false,
+  boostTimer: 0,
+  magnetTimer: 0,
+  hasShield: false,
+  hitFlashId: 0,
   runId: 1,
 
   activeBanner: {
@@ -159,6 +213,18 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   },
 
   restartRun: () => {
+    // Synchronously rewind liveSkier (x, y, z) before phase flips to 'playing' so
+    // AlpineCamera and useFrame never see a 1-frame teleport or re-trigger finishDescent().
+    const startZ = -8;
+    const startX = getCourseCenterX(startZ);
+    const startY = getTerrainHeight(startX, startZ);
+    liveSkier.x = startX;
+    liveSkier.y = startY;
+    liveSkier.z = startZ;
+    liveSkier.speed = 0;
+    liveSkier.heading = 0;
+    liveSkier.carveAngle = 0;
+    liveSkier.runTime = 0;
     set((s) => ({
       phase: 'playing',
       altitudeM: SUMMIT_ELEVATION,
@@ -170,6 +236,9 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
       score: 0,
       flowCombo: 1,
       overtakes: 0,
+      giftsCollected: 0,
+      rampsHit: 0,
+      collisions: 0,
       airTimeTotal: 0,
       elapsedSec: 0,
       integrity: 3,
@@ -177,6 +246,9 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
       isCarving: false,
       isBraking: false,
       isTucking: false,
+      boostTimer: 0,
+      magnetTimer: 0,
+      hasShield: false,
       runId: s.runId + 1,
       visitedLandmarks: { 'sunset-summit': true },
       activeBanner: null,
@@ -185,6 +257,16 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   },
 
   resetToIntro: () => {
+    const startZ = -8;
+    const startX = getCourseCenterX(startZ);
+    const startY = getTerrainHeight(startX, startZ);
+    liveSkier.x = startX;
+    liveSkier.y = startY;
+    liveSkier.z = startZ;
+    liveSkier.speed = 0;
+    liveSkier.heading = 0;
+    liveSkier.carveAngle = 0;
+    liveSkier.runTime = 0;
     set((s) => ({
       phase: 'intro',
       prevPhaseBeforeAerial: 'intro',
@@ -197,6 +279,9 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
       score: 0,
       flowCombo: 1,
       overtakes: 0,
+      giftsCollected: 0,
+      rampsHit: 0,
+      collisions: 0,
       airTimeTotal: 0,
       elapsedSec: 0,
       integrity: 3,
@@ -204,6 +289,9 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
       isCarving: false,
       isBraking: false,
       isTucking: false,
+      boostTimer: 0,
+      magnetTimer: 0,
+      hasShield: false,
       runId: s.runId + 1,
       visitedLandmarks: { 'sunset-summit': true },
       activeBanner: {
@@ -257,6 +345,10 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   },
 
   setLighting: (lighting) => set({ lighting }),
+  setSelectedCharacter: (selectedCharacterId) => {
+    saveSelectedCharacter(selectedCharacterId);
+    set({ selectedCharacterId });
+  },
   setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
   toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
   toggleMusic: () => set((s) => ({ musicEnabled: !s.musicEnabled })),
@@ -274,12 +366,15 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
       isBraking: data.isBraking,
       isTucking: data.isTucking,
       flowCombo: data.flowCombo ?? s.flowCombo,
+      boostTimer: data.boostTimer ?? s.boostTimer,
+      magnetTimer: data.magnetTimer ?? s.magnetTimer,
+      hasShield: data.hasShield ?? s.hasShield,
       maxSpeedKmh: Math.max(s.maxSpeedKmh, data.speedKmh),
     })),
 
-  addScore: (points, label, airSec = 0, isOvertake = false) =>
+  addScore: (points, label, airSec = 0, isOvertake = false, tone = 'gold') =>
     set((s) => {
-      const nextScore = s.score + Math.round(points);
+      const nextScore = Math.max(0, s.score + Math.round(points));
       const nextHigh = Math.max(s.highScore, nextScore);
       if (nextHigh > s.highScore) saveHighScore(nextHigh);
       return {
@@ -288,15 +383,71 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
         airTimeTotal: s.airTimeTotal + airSec,
         overtakes: s.overtakes + (isOvertake ? 1 : 0),
         trickToast: label
-          ? { id: ++toastSeq, label, points: Math.round(points) }
+          ? { id: ++toastSeq, label, points: Math.round(points), tone }
           : s.trickToast,
       };
     }),
 
-  hitHazard: () =>
+  collectGift: (points, label, kind) =>
+    set((s) => {
+      const nextScore = s.score + Math.round(points);
+      const nextHigh = Math.max(s.highScore, nextScore);
+      if (nextHigh > s.highScore) saveHighScore(nextHigh);
+      const tone: ToastTone =
+        kind === 'boost' || kind === 'magnet'
+          ? 'cyan'
+          : kind === 'shield'
+            ? 'emerald'
+            : 'gold';
+      return {
+        score: nextScore,
+        highScore: nextHigh,
+        giftsCollected: s.giftsCollected + 1,
+        boostTimer: kind === 'boost' ? liveSkier.boostTimer : s.boostTimer,
+        magnetTimer: kind === 'magnet' ? liveSkier.magnetTimer : s.magnetTimer,
+        hasShield: kind === 'shield' ? true : s.hasShield,
+        trickToast: { id: ++toastSeq, label, points: Math.round(points), tone },
+      };
+    }),
+
+  recordRampLaunch: () =>
     set((s) => ({
+      rampsHit: s.rampsHit + 1,
+    })),
+
+  collideWithPerson: (penaltyPoints, label) =>
+    set((s) => {
+      const deduction = Math.abs(Math.round(penaltyPoints));
+      const nextScore = Math.max(0, s.score - deduction);
+      return {
+        score: nextScore,
+        flowCombo: 1,
+        collisions: s.collisions + 1,
+        hitFlashId: s.hitFlashId + 1,
+        trickToast: {
+          id: ++toastSeq,
+          label,
+          points: -deduction,
+          tone: 'rose',
+        },
+      };
+    }),
+
+  absorbShieldHit: (label) =>
+    set(() => ({
+      hasShield: false,
+      trickToast: {
+        id: ++toastSeq,
+        label,
+        points: 0,
+        tone: 'emerald',
+      },
+    })),
+
+  hitHazard: () =>
+    set(() => ({
       flowCombo: 1,
-      trickToast: { id: ++toastSeq, label: '护网缓冲 · 稳住重心', points: 0 },
+      trickToast: { id: ++toastSeq, label: '护网缓冲 · 稳住重心', points: 0, tone: 'gold' },
     })),
 
   triggerLandmark: (landmark) =>
@@ -318,7 +469,8 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
 
   finishDescent: () =>
     set((s) => {
-      const nextScore = s.score + 1500;
+      const cleanBonus = s.collisions === 0 ? 500 : 0;
+      const nextScore = s.score + 1500 + cleanBonus;
       const nextHigh = Math.max(s.highScore, nextScore);
       if (nextHigh > s.highScore) saveHighScore(nextHigh);
       return {
@@ -338,15 +490,18 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
 export interface LiveSkierState {
   runTime: number;
   boardYaw: number;
+  carveRate: number;
+  tuckVisual: number;
+  boostVisual: number;
   x: number;
   y: number;
   z: number;
   vx: number;
   vy: number;
   vz: number;
-  speed: number; // m/s
-  heading: number; // radians, 0 = straight down -Z
-  carveAngle: number; // -1..1 (heelside vs toeside!)
+  speed: number;
+  heading: number;
+  carveAngle: number;
   leanRoll: number;
   isAirborne: boolean;
   isBraking: boolean;
@@ -356,14 +511,31 @@ export interface LiveSkierState {
   hurtFlash: number;
   invulnerableTimer: number;
   spinAngle: number;
+  spinRate: number;
+  airSpinAccum: number;
   grabAmount: number;
-  inSnowMist: number; // 0..1 when gliding through backlit snow cannon plume!
-  valleyShade: number; // 0..1 (Act 1/2 sunny pink -> Act 3/4 twilight lavender valley!)
+  didGrabInAir: boolean;
+  launchedFromRamp: boolean;
+  rampTier: 'none' | 'medium' | 'big';
+  onRamp: boolean;
+  boostTimer: number;
+  magnetTimer: number;
+  hasShield: boolean;
+  stumbleTimer: number;
+  cameraShake: number;
+  pushVx: number;
+  inSnowMist: number;
+  valleyShade: number;
+  collectedGiftIds: Set<string>;
+  giftBurstEvent: { seq: number; x: number; y: number; z: number; color: string };
 }
 
 export const liveSkier: LiveSkierState = {
   runTime: 0,
-  boardYaw: -.64,
+  boardYaw: 0,
+  carveRate: 0,
+  tuckVisual: 0,
+  boostVisual: 0,
   x: 0,
   y: 620,
   z: -6,
@@ -382,9 +554,23 @@ export const liveSkier: LiveSkierState = {
   hurtFlash: 0,
   invulnerableTimer: 0,
   spinAngle: 0,
+  spinRate: 0,
+  airSpinAccum: 0,
   grabAmount: 0,
+  didGrabInAir: false,
+  launchedFromRamp: false,
+  rampTier: 'none',
+  onRamp: false,
+  boostTimer: 0,
+  magnetTimer: 0,
+  hasShield: false,
+  stumbleTimer: 0,
+  cameraShake: 0,
+  pushVx: 0,
   inSnowMist: 0,
   valleyShade: 0,
+  collectedGiftIds: new Set<string>(),
+  giftBurstEvent: { seq: 0, x: 0, y: 0, z: 0, color: '#fbbf24' },
 };
 
 export const liveInput = {

@@ -58,7 +58,7 @@ export function AlpinePanorama() {
 
   return (
     <mesh ref={skyRef} material={skyMaterial} frustumCulled={false} renderOrder={-10}>
-      <sphereGeometry args={[3200, 48, 32]} />
+      <sphereGeometry args={[1200, 48, 32]} />
     </mesh>
   );
 }

@@ -27,9 +27,9 @@ const PRESET_VIEWS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.Vec
     fov: 54,
   },
   overview: {
-    // Include the snowman by the left fence and the open front gate in the panorama.
-    pos: new THREE.Vector3(3.05, 7.6, 25.6),
-    target: new THREE.Vector3(0.15, 2.35, -4.2),
+    // Maximum zoom-out panorama centered on the front gate and central snow path.
+    pos: new THREE.Vector3(0, 10.2, 37.0),
+    target: new THREE.Vector3(0, 2.35, -4.2),
     fov: 48,
   },
   aurora: {
@@ -79,6 +79,11 @@ export function CameraDirector() {
     const dt = Math.min(rawDt, 0.05);
     const ctrl = controlsRef.current;
     const persp = camera as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera && (persp.near !== 0.25 || persp.far !== 900)) {
+      persp.near = 0.25;
+      persp.far = 900;
+      persp.updateProjectionMatrix();
+    }
     const view = PRESET_VIEWS[cameraPreset] ?? PRESET_VIEWS.courtyard;
 
     if (transitionRuntime.justSwapped) {

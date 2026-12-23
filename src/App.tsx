@@ -55,7 +55,7 @@ export function App() {
         resize={{ offsetSize: true, debounce: 0 }}
         onPointerDownCapture={mapPointer}
         onPointerMoveCapture={mapPointer}
-        shadows="percentage"
+        shadows="soft"
         dpr={[1, 1.5]}
         camera={{ position: [0.05, 3.95, 20.6], fov: 46.5, near: 0.25, far: 7200 }}
         gl={{

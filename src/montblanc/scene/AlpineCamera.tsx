@@ -35,8 +35,21 @@ export function AlpineCamera() {
     const phase = store.phase;
     const mode = store.cameraMode;
     const persp = camera as THREE.PerspectiveCamera;
+    // Tighten near/far clipping planes in Ski Mode (6.6x better depth buffer precision vs 0.25..7200)
+    if (persp.isPerspectiveCamera && (persp.near !== 0.55 || persp.far !== 2400)) {
+      persp.near = 0.55;
+      persp.far = 2400;
+      persp.updateProjectionMatrix();
+    }
 
     const speedNorm = Math.min(1, liveSkier.speed / 26);
+    const tuckFovBonus = liveSkier.tuckVisual * 3.4;
+    const boostFovBonus = liveSkier.boostVisual * 8.5;
+    const accelDip = liveSkier.tuckVisual * 0.11 + liveSkier.boostVisual * 0.08;
+    const rampAirExtra =
+      liveSkier.isAirborne && liveSkier.launchedFromRamp
+        ? Math.min(1, liveSkier.airTime * 1.4)
+        : 0;
 
     // Snap camera immediately on first arrival frame from Christmas Tree Showcase -> Ski Mode
     if (transitionRuntime.justSwapped) {
@@ -52,9 +65,18 @@ export function AlpineCamera() {
       const fz = store.aerialFocusZ;
       const fx = getCourseCenterX(fz);
       const fy = getTerrainHeight(fx, fz);
-      _desiredPos.set(fx + 56, fy + 62, fz + 78);
-      _desiredLook.set(fx, fy + 2, fz - 45);
-      targetFov = 54;
+      const nearFinish = THREE.MathUtils.smoothstep(-fz, 2460, 2580);
+      _desiredPos.set(
+        fx + THREE.MathUtils.lerp(56, 16, nearFinish),
+        fy + THREE.MathUtils.lerp(62, 13.5, nearFinish),
+        fz + THREE.MathUtils.lerp(78, 24, nearFinish),
+      );
+      _desiredLook.set(
+        fx,
+        fy + THREE.MathUtils.lerp(2, 2.6, nearFinish),
+        fz - THREE.MathUtils.lerp(45, 11, nearFinish),
+      );
+      targetFov = THREE.MathUtils.lerp(54, 48, nearFinish);
       targetRoll = 0;
     } else if (phase === 'intro') {
       // The intro card sits below the rider on phones and to her right on wide screens.
@@ -73,56 +95,63 @@ export function AlpineCamera() {
       targetFov = 56 + 11 * (1 - wide);
       targetRoll = 0;
     } else if (phase === 'finished') {
-      // Celebratory slow orbit at Sunset Station finish arch
-      const ang = t * 0.35;
+      // Celebratory relaxed orbit framing the skier together with the Christmas tree, cabin & clearing
+      const ang = t * 0.24;
       _desiredPos.set(
-        liveSkier.x + Math.sin(ang) * 7.5,
-        liveSkier.y + 3.0,
-        liveSkier.z + Math.cos(ang) * 7.5,
+        liveSkier.x + Math.sin(ang) * 11.2,
+        liveSkier.y + 4.1,
+        liveSkier.z + Math.cos(ang) * 11.2 + 2.0,
       );
-      _desiredLook.set(liveSkier.x, liveSkier.y + 1.1, liveSkier.z);
+      _desiredLook.set(liveSkier.x, liveSkier.y + 1.6, liveSkier.z - 6.0);
       targetFov = 52;
       targetRoll = 0;
     } else if (mode === 'pov') {
       const sinH = Math.sin(liveSkier.heading);
       const cosH = Math.cos(liveSkier.heading);
-      _desiredPos.set(liveSkier.x - sinH * 0.12, liveSkier.y + 1.56, liveSkier.z - cosH * 0.12);
+      _desiredPos.set(liveSkier.x - sinH * 0.12, liveSkier.y + 1.56 - accelDip * 0.9, liveSkier.z - cosH * 0.12);
       _desiredLook.set(liveSkier.x - sinH * 28, liveSkier.y - 3.6, liveSkier.z - cosH * 28);
-      targetFov = 74 + speedNorm * 8;
+      targetFov = 74 + speedNorm * 8 + tuckFovBonus + boostFovBonus;
       targetRoll = -liveSkier.carveAngle * 0.08;
     } else if (mode === 'chase') {
       // Extra-low dramatic carving cam right behind the powder spray!
       const sinH = Math.sin(liveSkier.heading);
       const cosH = Math.cos(liveSkier.heading);
-      const backDist = 2.85 + speedNorm * 0.45;
+      const backDist = 2.85 + speedNorm * 0.45 + liveSkier.boostVisual * 0.25 + rampAirExtra * 1.35;
       const latOffset = -liveSkier.carveAngle * (0.21 + 0.68 * wide) + 0.12 + 0.23 * wide;
       _desiredPos.set(
         liveSkier.x + sinH * backDist + cosH * latOffset,
-        liveSkier.y + 1.28,
+        liveSkier.y + 1.28 - accelDip + rampAirExtra * 0.65,
         liveSkier.z + cosH * backDist - sinH * latOffset,
       );
       _desiredLook.set(liveSkier.x - sinH * 18, liveSkier.y + 0.62 - 2.2, liveSkier.z - cosH * 18);
-      targetFov = 68 + speedNorm * 8;
+      targetFov = 68 + speedNorm * 8 + tuckFovBonus + boostFovBonus + rampAirExtra * 5.5;
       targetRoll = -liveSkier.carveAngle * 0.11;
     } else {
       // DEFAULT 'cinematic': Signature Insta360 X6 Invisible Selfie-Stick Action Follow Cam!
       const sinH = Math.sin(liveSkier.heading);
       const cosH = Math.cos(liveSkier.heading);
-      const backDist = 3.08 + speedNorm * 0.31;
+      const backDist = 3.08 + speedNorm * 0.31 + liveSkier.boostVisual * 0.22 + rampAirExtra * 1.65;
       const latOffset = 0.14 + 0.64 * wide - liveSkier.carveAngle * 0.19;
       _desiredPos.set(
         liveSkier.x + sinH * backDist + cosH * latOffset,
-        liveSkier.y + 1.93,
+        liveSkier.y + 1.93 - accelDip + rampAirExtra * 0.85,
         liveSkier.z + cosH * backDist - sinH * latOffset,
       );
-      _desiredLook.set(liveSkier.x - sinH * 22, liveSkier.y - 4.34, liveSkier.z - cosH * 22);
-      targetFov = 55 + speedNorm * 5 + 10 * (1 - wide);
+      _desiredLook.set(liveSkier.x - sinH * 22, liveSkier.y - 4.34 - rampAirExtra * 1.1, liveSkier.z - cosH * 22);
+      targetFov = 55 + speedNorm * 5 + 10 * (1 - wide) + tuckFovBonus + boostFovBonus + rampAirExtra * 6;
       targetRoll = -liveSkier.carveAngle * 0.085;
     }
 
     // Clamp camera safely above local terrain snow
     const floorY = getTerrainHeight(_desiredPos.x, _desiredPos.z) + 0.75;
     if (_desiredPos.y < floorY) _desiredPos.y = floorY;
+
+    // Subtle, smooth landing/collision suspension dip (no high-frequency horizontal wobble!)
+    if (phase === 'playing' && liveSkier.cameraShake > 0.005) {
+      const dip = liveSkier.cameraShake * 0.16;
+      _desiredPos.y -= dip;
+      _desiredLook.y -= dip * 0.65;
+    }
 
     // Dampen changes in framing independently of travel. Smoothing absolute world
     // coordinates made the subject recede several metres when travelling at speed.

@@ -84,7 +84,9 @@ export function createRider(outfit: Outfit, geometry: THREE.BufferGeometry, mate
   let tuck = 0,
     brake = 0,
     grab = 0,
-    impact = 0;
+    impact = 0,
+    boost = 0,
+    unweight = 0;
 
   function pose(
     time: number,
@@ -95,31 +97,45 @@ export function createRider(outfit: Outfit, geometry: THREE.BufferGeometry, mate
     stopping = false,
     reach = 0,
     landing = 0,
+    boostAmt = 0,
+    edgeRate = 0,
   ) {
     const ease = 1 - Math.exp(-14 * dt);
     tuck += (Number(low) - tuck) * ease;
     brake += (Number(stopping) - brake) * ease;
     grab += (reach - grab) * ease;
     impact += (landing - impact) * ease;
+    boost += (boostAmt - boost) * (1 - Math.exp(-10 * dt));
+    // Natural snowboard edge-transition unweighting: rider briefly rises when switching edges
+    const targetUnweight = Math.min(1, Math.abs(edgeRate) * 0.45) * (1 - Math.min(1, Math.abs(turn) * 1.4));
+    unweight += (targetUnweight - unweight) * (1 - Math.exp(-12 * dt));
+
     const bend = Math.abs(turn);
-    const sway = Math.sin(time * 2.7) * 0.018;
-    const flex = Math.min(0.316, 0.09 * bend + 0.112 * tuck + 0.082 * brake + 0.302 * grab + 0.13 * impact);
+    const accel = Math.max(tuck, boost * 0.85);
+    const sway = Math.sin(time * (2.7 + accel * 1.1)) * (0.018 - accel * 0.005);
+    const flex = Math.min(
+      0.34,
+      Math.max(
+        0,
+        0.105 * bend + 0.135 * tuck + 0.055 * boost + 0.095 * brake + 0.302 * grab + 0.145 * impact - 0.048 * unweight,
+      ),
+    );
     const height = (ski ? 0.82 : outfit.backpack ? 0.878 : 0.864) - flex + sway * 0.38;
-    const hipX = ski ? -turn * 0.13 : 0.05 - turn * 0.052;
-    const hipZ = ski ? 0.138 : -0.128 + brake * 0.115 + grab * 0.085;
+    const hipX = ski ? -turn * 0.13 : 0.04 - turn * 0.068 + brake * 0.055;
+    const hipZ = ski ? 0.138 : -0.115 - accel * 0.045 + brake * 0.125 + grab * 0.085;
     jacket.position.set(hipX, height, hipZ);
-    const lean = ski ? -0.46 : outfit.backpack ? -0.24 : -0.39;
+    const lean = ski ? -0.46 : outfit.backpack ? -0.24 : -0.37;
     jacket.rotation.set(
-      lean - 0.108 * bend - 0.24 * tuck - 0.34 * grab + 0.11 * brake + sway,
-      ski ? turn * 0.11 : 0.96 + turn * 0.16 + 0.12 * brake,
-      ski ? turn * 0.17 : -0.128 + turn * 0.105 - 0.085 * grab,
+      lean - 0.115 * bend - 0.28 * tuck - 0.14 * boost - 0.34 * grab + 0.14 * brake + sway,
+      ski ? turn * 0.11 : 0.88 - accel * 0.14 + turn * 0.18 + 0.18 * brake,
+      ski ? turn * 0.17 : -0.095 + turn * 0.13 - 0.085 * grab - 0.09 * brake,
       'ZXY',
     );
     head.position.set(0, 0.642, -0.039);
     head.rotation.set(
-      0.128 + 0.13 * tuck + 0.12 * bend,
-      ski ? 0.11 * turn : -0.855 + 0.21 * turn,
-      0.05 - turn * 0.14,
+      0.125 + 0.17 * tuck + 0.08 * boost + 0.11 * bend,
+      ski ? 0.11 * turn : -0.82 + accel * 0.14 + 0.22 * turn - 0.12 * brake,
+      0.04 - turn * 0.14,
       'YXZ',
     );
 
@@ -136,17 +152,18 @@ export function createRider(outfit: Outfit, geometry: THREE.BufferGeometry, mate
       arm.position.set(k * 0.202, 0.423, 0);
       const trail = k < 0;
       const lift =
-        (trail ? 0.86 : 0.72) * (hero ? 1 : outfit.backpack ? 0.54 : 0.76) -
-        tuck * 0.47 +
+        (trail ? 0.84 : 0.7) * (hero ? 1 : outfit.backpack ? 0.54 : 0.76) -
+        accel * 0.5 +
+        brake * 0.16 +
         sway * k +
-        k * turn * 0.22;
+        k * turn * 0.24;
 
       if (ski) {
         pointDown(arm, k * 0.49, -0.91, 0.18);
         sleeve.rotation.set(1.11, 0.0, k * 0.12);
       } else {
-        pointDown(arm, k * lift, -(trail ? 0.8 : 0.68) - tuck * 0.32, 0.19 + tuck * 0.47);
-        sleeve.rotation.set(0.41 + 0.23 * brake, 0, k * (0.19 + 0.16 * bend));
+        pointDown(arm, k * lift, -(trail ? 0.8 : 0.68) - accel * 0.34, 0.19 + accel * 0.5);
+        sleeve.rotation.set(0.41 + 0.26 * brake + 0.18 * accel, 0, k * (0.19 + 0.16 * bend));
       }
       hand.position.set(0, -0.275, 0);
       if (ski) {
@@ -157,29 +174,40 @@ export function createRider(outfit: Outfit, geometry: THREE.BufferGeometry, mate
       }
     }
     if (hero) {
+      const windSpeed = speed + boost * 0.48 + tuck * 0.22;
       for (let i = 0; i < 3; i++) {
-        const wave = Math.sin(time * (4.2 + speed * 3) + i * 2.17);
+        const wave = Math.sin(time * (4.4 + windSpeed * 3.6) + i * 2.17);
         const lock = bones[Joint.HairLeft + i];
         lock.position.set(0, 0.56, 0.038);
         lock.rotation.set(
-          -speed * (i === 0 ? 0.095 : 0.31) + 0.047 * wave,
-          -0.14 * speed + 0.06 * wave,
-          -0.066 * turn + (i - 1) * 0.026 + wave * 0.042,
+          -windSpeed * (i === 0 ? 0.105 : 0.34) + (0.047 + accel * 0.028) * wave,
+          -0.14 * windSpeed + 0.06 * wave,
+          -0.066 * turn + (i - 1) * 0.026 + wave * (0.042 + accel * 0.02),
         );
       }
       const strap = bones[Joint.Tail];
       strap.position.set(0.149, 0.085, 0.129);
-      strap.rotation.set(-0.44 - speed * 0.58 + 0.11 * Math.cos(9 * time), -0.46, 0.31 + 0.12 * turn);
+      strap.rotation.set(
+        -0.44 - windSpeed * 0.64 + (0.11 + accel * 0.08) * Math.cos((9 + accel * 5) * time),
+        -0.46,
+        0.31 + 0.12 * turn,
+      );
     }
   }
   return { mesh, pose };
 }
 
-// Transform the surface normal into heading space before adding the edge angle.
-export function alignToSlope(object: THREE.Object3D, normal: THREE.Vector3, yaw: number, edge: number) {
+// Transform the surface normal into heading space before adding the edge angle and optional pitch offset.
+export function alignToSlope(
+  object: THREE.Object3D,
+  normal: THREE.Vector3,
+  yaw: number,
+  edge: number,
+  pitchOffset = 0,
+) {
   const c = Math.cos(yaw),
     s = Math.sin(yaw);
   const cross = normal.x * c - normal.z * s;
-  const pitch = Math.atan2(normal.x * s + normal.z * c, normal.y);
+  const pitch = Math.atan2(normal.x * s + normal.z * c, normal.y) + pitchOffset;
   object.rotation.set(pitch, yaw, edge - Math.asin(cross), 'YXZ');
 }

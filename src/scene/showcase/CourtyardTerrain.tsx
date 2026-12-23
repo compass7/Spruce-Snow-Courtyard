@@ -41,7 +41,7 @@ function makeTerrain(low: boolean) {
     low,
   );
   const zs = refineDrift(
-    axis(-120, [[-37, 16], [-6, 44], [13, low ? 78 : 140], [25, 16], [120, 14]]),
+    axis(-120, [[-41, 16], [-6, 50], [13, low ? 78 : 140], [25, 16], [120, 14]]),
     snowmanBase.z,
     low,
   );

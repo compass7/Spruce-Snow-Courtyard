@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { transitionRuntime } from '../../store/useAppModeStore';
+import { useWorldStore } from '../../store/useWorldStore';
 import { liveSkier, useMontBlancStore } from '../store';
 import { getFellowRiders, getTerrainHeight, getTerrainNormal, riderX, riderZ } from '../terrain';
 import { alignToSlope, createRider } from './rider/rig';
@@ -24,7 +25,7 @@ function createField() {
     }
     const rider = createRider(spec, geometry.far, skin.material);
     group.add(rider.mesh);
-    return { ...rider, spec, geometry };
+    return { ...rider, spec, geometry, isNear: false };
   });
   function dispose() {
     riders.forEach((r) => r.mesh.skeleton.dispose());
@@ -45,6 +46,7 @@ export function FellowRiders() {
   useFrame(({ camera, size }, dt) => {
     if (transitionRuntime.activeScene !== 'ski') return;
     const { phase, lighting } = useMontBlancStore.getState();
+    const allowShadows = useWorldStore.getState().quality !== 'low';
     const { skin, marks, riders } = field;
     const t = liveSkier.runTime;
     updateLighting(skin, lighting === 'aurora', lighting === 'summit' ? 0.72 : liveSkier.valleyShade);
@@ -55,6 +57,10 @@ export function FellowRiders() {
     }
     for (const rider of riders) {
       const { mesh, spec: r, geometry } = rider;
+      if (phase === 'intro') {
+        mesh.visible = false;
+        continue;
+      }
       const z = riderZ(r, t);
       const dz = camera.position.z - z;
       mesh.visible = dz > -18 && dz < 230;
@@ -62,19 +68,26 @@ export function FellowRiders() {
       const x = riderX(r, t, z);
       const y = getTerrainHeight(x, z);
       const dist = Math.hypot(x - camera.position.x, y - camera.position.y, dz);
-      const near = dist < 32;
-      mesh.geometry = near ? geometry.near : geometry.far;
-      mesh.castShadow = near;
+      // Hysteresis band (34m enter / 40m exit) prevents LOD and shadow popping near the threshold
+      const near = rider.isNear ? dist < 40 : dist < 34;
+      if (near !== rider.isNear) {
+        rider.isNear = near;
+        mesh.geometry = near ? geometry.near : geometry.far;
+      }
+      mesh.castShadow = allowShadows && near;
       // Follow the tangent of this skier's actual line, including bends of the course.
       const dx = riderX(r, t + 0.05, z - r.speedMs * 0.05) - riderX(r, t - 0.05, z + r.speedMs * 0.05);
       const turn = Math.sin(t * r.weaveFreq + r.phase);
+      const turnRate = Math.cos(t * r.weaveFreq + r.phase) * r.weaveFreq;
       const heading = Math.atan2(-dx, r.speedMs * 0.1);
-      const yaw = heading + (r.isSnowboard ? -0.44 + 0.35 * turn : 0);
-      const edge = r.isSnowboard ? turn * (r.backpack ? 0.24 : 0.39) : 0;
-      mesh.position.set(x, y + 0.011 + Math.abs(Math.sin(edge)) * 0.135, z);
+      // Keep fellow snowboarders cleanly aligned with their line, with subtle symmetric carving slip.
+      const yaw = heading + (r.isSnowboard ? 0.1 * turn : 0);
+      const edge = r.isSnowboard ? turn * (r.backpack ? 0.28 : 0.44) : turn * 0.18;
+      const edgeBite = Math.min(0.018, Math.abs(edge) * 0.025);
+      mesh.position.set(x, y + 0.009 + Math.abs(Math.sin(edge)) * 0.132 - edgeBite, z);
       getTerrainNormal(x, z, normal);
       alignToSlope(mesh, normal, yaw, edge);
-      rider.pose(t + r.phase, dt, turn, 0.58);
+      rider.pose(t + r.phase, dt, turn, 0.58, false, false, 0, 0, 0, turnRate);
       if (near) {
         marks.contact(x, y, z, yaw);
         marks.trail(r, t, x, y, z, yaw, turn);

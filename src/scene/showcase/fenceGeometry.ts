@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createSeededRandom, smoothstep } from '../../utils/math';
 import {
   fenceZ,
+  frontFenceLeftX,
+  frontFenceRightX,
   frontGateGround,
   gatePostX,
   getCourtyardHeight,
@@ -44,21 +46,21 @@ const backZ = pergolaCenter.z - postZ;
 const runs: Corner[][] = [
   [
     [-gatePostX, fenceZ],
-    [-16.75, fenceZ],
+    [frontFenceLeftX, fenceZ],
     [-17.7, 4.3],
     [-19.25, -2.4],
     [-22.15, -9.15],
-    [-23.95, -15.15],
-    [-26.1, -20.35],
-    [-26.65, -25.45],
-    [-24.2, -29.65],
-    [-17.25, -31.7],
+    [-23.95, -15.8],
+    [-26.1, -22.35],
+    [-26.65, -28.05],
+    [-24.2, -32.65],
+    [-17.25, -34.7],
     [-9.6, rearGateZ],
     [-gatePostX, rearGateZ],
   ],
   [
     [gatePostX, fenceZ],
-    [19.1, fenceZ],
+    [frontFenceRightX, fenceZ],
     [rightFenceX, 4.75],
     [rightFenceX, frontZ],
   ],
@@ -66,14 +68,41 @@ const runs: Corner[][] = [
     [rightFenceX, backZ],
     [rightFenceX, -9.35],
     [22.85, -15.1],
-    [23.4, -21.0],
-    [24.45, -25.35],
-    [21.3, -29.55],
-    [14.75, -31.85],
+    [23.4, -22.0],
+    [24.45, -28.0],
+    [21.3, -32.55],
+    [14.75, -34.85],
     [8.9, rearGateZ],
     [gatePostX, rearGateZ],
   ],
 ];
+
+// Closed courtyard perimeter polygon (bridging the three gate openings).
+const courtyardPolygon: Corner[] = [
+  ...runs[0],
+  ...[...runs[2]].reverse(),
+  ...[...runs[1]].reverse(),
+];
+
+// Signed distance from (x, z) to the courtyard fence perimeter: negative inside, positive outside.
+export function courtyardFenceClearance(x: number, z: number): number {
+  let minDist = Infinity;
+  let inside = false;
+  for (let i = 0, j = courtyardPolygon.length - 1; i < courtyardPolygon.length; j = i++) {
+    const [ax, az] = courtyardPolygon[j];
+    const [bx, bz] = courtyardPolygon[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz;
+    const t = lenSq > 0 ? THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / lenSq, 0, 1) : 0;
+    const d = Math.hypot(x - (ax + t * dx), z - (az + t * dz));
+    if (d < minDist) minDist = d;
+    if ((bz > z) !== (az > z) && x < ((ax - bx) * (z - bz)) / (az - bz) + bx) {
+      inside = !inside;
+    }
+  }
+  return inside ? -minDist : minDist;
+}
 
 // Reserve room for the lowest boughs and the offset between intermediate posts.
 export function forestXOutsideFence(x: number, z: number, radius: number) {

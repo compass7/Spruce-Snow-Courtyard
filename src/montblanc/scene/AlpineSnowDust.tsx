@@ -14,6 +14,11 @@ const _dayDust = new THREE.Color('#f6fbff');
 const _nightDust = new THREE.Color('#b8d4ff');
 const _tmpCol = new THREE.Color();
 
+const CRISP_BOX: [number, number, number] = [42, 18, 46];
+const CRISP_WIND: [number, number, number] = [1.35, -1.45, 0.35];
+const BOKEH_BOX: [number, number, number] = [28, 14, 30];
+const BOKEH_WIND: [number, number, number] = [1.8, -1.15, 0.45];
+
 function createSoftFlakeTexture(bokeh: boolean): THREE.CanvasTexture {
   const size = 64;
   const canvas = document.createElement('canvas');
@@ -185,9 +190,15 @@ function SnowDustLayer({
     u.uOpacity.value = opacity * (lighting.id === 'aurora' ? 1.15 : 1.0);
   });
 
-  if (phase === 'aerial') return null;
-
-  return <points ref={ptsRef} geometry={geometry} material={material} frustumCulled={false} />;
+  return (
+    <points
+      ref={ptsRef}
+      geometry={geometry}
+      material={material}
+      visible={phase !== 'aerial'}
+      frustumCulled={false}
+    />
+  );
 }
 
 /**
@@ -214,8 +225,8 @@ export function AlpineSnowDust() {
       {/* Fine windblown snow crystals drifting gently across the piste */}
       <SnowDustLayer
         count={Math.round(440 * mult)}
-        boxSize={[42, 18, 46]}
-        wind={[1.35, -1.45, 0.35]}
+        boxSize={CRISP_BOX}
+        wind={CRISP_WIND}
         size={0.085}
         opacity={0.44}
         nearFade={1.8}
@@ -225,8 +236,8 @@ export function AlpineSnowDust() {
       {/* Sparse soft atmospheric snow-dust bokeh flecks */}
       <SnowDustLayer
         count={Math.round(130 * mult)}
-        boxSize={[28, 14, 30]}
-        wind={[1.8, -1.15, 0.45]}
+        boxSize={BOKEH_BOX}
+        wind={BOKEH_WIND}
         size={0.16}
         opacity={0.22}
         nearFade={2.8}

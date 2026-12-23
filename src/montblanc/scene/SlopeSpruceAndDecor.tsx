@@ -89,15 +89,18 @@ function SpruceSectorGroup({
         castShadow={castShadow}
         receiveShadow
       />
+      {/* Alpha-tested pine needles do not cast real-time shadows to prevent shadow-map strobing */}
       <instancedMesh
         ref={foliageRef}
         args={[prototype.foliage, foliageMat, trees.length]}
-        castShadow={castShadow}
+        castShadow={false}
         receiveShadow
       />
+      {/* Solid 3D snow mantles cast clean, flicker-free tree silhouettes */}
       <instancedMesh
         ref={snowRef}
         args={[prototype.snow, snowMat, trees.length]}
+        castShadow={castShadow}
         receiveShadow
       />
     </group>

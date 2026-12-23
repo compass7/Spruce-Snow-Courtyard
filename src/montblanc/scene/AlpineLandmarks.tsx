@@ -12,6 +12,7 @@ import { COURSE_LENGTH, LIGHTING_PRESETS } from '../types';
 import { useMontBlancStore } from '../store';
 import { createPowderPuffTexture, createSafetyNetTexture } from '../shaders/snowEffectsShader';
 import { SlopeSpruceAndDecor } from './SlopeSpruceAndDecor';
+import { FinishStationPlaza } from './finish/FinishStationPlaza';
 import { transitionRuntime } from '../../store/useAppModeStore';
 
 const _dummy = new THREE.Object3D();
@@ -25,7 +26,8 @@ function buildSafetyNetRibbon(side: -1 | 1): {
   polePositions: [number, number, number][];
 } {
   const stepZ = 7.5;
-  const count = Math.floor((COURSE_LENGTH + 40) / stepZ);
+  // End safety B-netting cleanly just before the finish archway (z ≈ -2587m) so the plaza stays open
+  const count = Math.floor((COURSE_LENGTH + 3) / stepZ);
   const netH = 1.65;
 
   const positions = new Float32Array((count + 1) * 2 * 3);
@@ -108,6 +110,14 @@ function SnowCannonPlume({
 
   useFrame((state) => {
     if (transitionRuntime.activeScene !== 'ski' || !ptsRef.current) return;
+    // Distance-gate CPU plume updates so distant snow cannons never waste frame budget
+    const dz = Math.abs(state.camera.position.z - z);
+    if (dz > 230) {
+      ptsRef.current.visible = false;
+      return;
+    }
+    ptsRef.current.visible = true;
+
     const t = state.clock.elapsedTime;
     const attr = ptsRef.current.geometry.attributes.position as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;
@@ -215,9 +225,12 @@ function GondolaLiftSystem() {
     });
   }, []);
 
-  // Animate 16 gondola cabins gliding smoothly along the twin cables overhead!
+  // Animate 16 gondola cabins gliding smoothly along the twin cables overhead (distance-gated)
   useFrame((state) => {
     if (transitionRuntime.activeScene !== 'ski' || !cabinsRef.current) return;
+    const camZ = state.camera.position.z;
+    if (camZ > -1050 || camZ < -2380) return;
+
     const t = state.clock.elapsedTime;
     let idx = 0;
     liftLines.forEach((line, li) => {
@@ -331,15 +344,6 @@ export function AlpineLandmarks() {
     };
   }, []);
 
-  // Finish Sunset Station position at 2,600m
-  const finishStation = useMemo(() => {
-    const z = -COURSE_LENGTH;
-    const x = getCourseCenterX(z);
-    const y = getTerrainHeight(x, z);
-    const hw = getPisteHalfWidth(z);
-    return { x, y, z, hw };
-  }, []);
-
   // Aerial route preview ribbon (only shown when user opens Aerial Map)
   const aerialRouteGeo = useMemo(() => {
     const pts: THREE.Vector3[] = [];
@@ -445,47 +449,8 @@ export function AlpineLandmarks() {
         <meshBasicMaterial color={[2.8, 2.0, 0.95]} toneMapped={false} />
       </instancedMesh>
 
-      {/* Finish Line Sunset Arch & Cozy Resort Timber Lodge */}
-      <group position={[finishStation.x, finishStation.y, finishStation.z]}>
-        {/* Wide Celebratory Timber Finish Arch */}
-        <mesh position={[-9.5, 4.2, 0]} castShadow>
-          <boxGeometry args={[0.75, 8.4, 0.75]} />
-          <meshStandardMaterial color="#8c5432" roughness={0.75} />
-        </mesh>
-        <mesh position={[9.5, 4.2, 0]} castShadow>
-          <boxGeometry args={[0.75, 8.4, 0.75]} />
-          <meshStandardMaterial color="#8c5432" roughness={0.75} />
-        </mesh>
-        <mesh position={[0, 8.0, 0]} castShadow>
-          <boxGeometry args={[20.5, 1.25, 0.9]} />
-          <meshStandardMaterial color="#e65336" roughness={0.55} />
-        </mesh>
-        {/* Glowing Warm Finish Strip */}
-        <mesh position={[0, 7.25, 0.48]}>
-          <boxGeometry args={[18.8, 0.22, 0.12]} />
-          <meshBasicMaterial color={[2.8, 2.1, 1.0]} toneMapped={false} />
-        </mesh>
-
-        {/* Cozy Warm-Lit Valley Station Lodge beside Finish */}
-        <group position={[18.5, 0, -12]} rotation={[0, -0.45, 0]}>
-          <mesh position={[0, 2.8, 0]} castShadow>
-            <boxGeometry args={[11, 5.6, 8]} />
-            <meshStandardMaterial color="#4a3426" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 6.8, 0]}>
-            <coneGeometry args={[8.5, 3.8, 4]} />
-            <meshStandardMaterial color="#eef4ff" roughness={0.8} />
-          </mesh>
-          <mesh position={[-2.6, 2.6, 4.05]}>
-            <planeGeometry args={[2.6, 1.8]} />
-            <meshBasicMaterial color={[2.2, 1.55, 0.75]} toneMapped={false} />
-          </mesh>
-          <mesh position={[2.6, 2.6, 4.05]}>
-            <planeGeometry args={[2.6, 1.8]} />
-            <meshBasicMaterial color={[2.2, 1.55, 0.75]} toneMapped={false} />
-          </mesh>
-        </group>
-      </group>
+      {/* Relaxed Christmas Ski-Base Finish Station at 2,600m */}
+      <FinishStationPlaza />
 
       {/* Aerial Map Golden Route Line (only visible in Aerial Overview mode!) */}
       {phase === 'aerial' && showAerialRoute && (

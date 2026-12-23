@@ -35,7 +35,7 @@ export function AlpineTerrain() {
 
   const geometry = useMemo(() => {
     const segX = low ? 68 : 92;
-    const segZ = low ? 380 : 560;
+    const segZ = low ? 480 : 760;
     const zStart = 55;
     const zEnd = -(COURSE_LENGTH + 185);
     const halfSpanX = 118;

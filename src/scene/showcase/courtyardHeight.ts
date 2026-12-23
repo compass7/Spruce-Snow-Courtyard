@@ -18,7 +18,9 @@ export const benchOffset = new THREE.Vector2((gazeboX - pergolaX) / 2, postZ + 1
 export const benchLength = 2.56;
 export const leftSpruce = new THREE.Vector2(-4.45, 1.05);
 export const fenceZ = 10.6;
-export const rearGateZ = -32.6;
+export const frontFenceLeftX = -16.75;
+export const frontFenceRightX = 19.1;
+export const rearGateZ = -35.6;
 export const rearGateGround = 0.12;
 export const gatePostX = 2.36;
 export const pathFlare = gatePostX - 1.65;
@@ -71,8 +73,12 @@ function undisturbedHeight(x: number, z: number): number {
   const bank = bankHeight * (1 - 0.57 * entrance) + 0.118 * swell + 0.056 * roll;
   const snowBanks = bankZMask * (profile * bank * (1 - 0.28 * gateApproach)
     + bell((edge - 0.21) / 0.42) * (0.057 + 0.051 * clumps + 0.012 * crust));
+  const frontFenceEndMask = x < 0
+    ? smoothstep(frontFenceLeftX - 0.9, frontFenceLeftX + 0.4, x)
+    : smoothstep(frontFenceRightX + 0.9, frontFenceRightX - 0.4, x);
   const fenceDrift = bell((z - fenceZ) / 1.58)
     * smoothstep(gatePostX - 0.28, gatePostX + 0.72, dxPath)
+    * frontFenceEndMask
     * (0.4 - 0.176 * entrance + 0.061 * roll + 0.024 * clumps);
 
   // Level terrace for the Hero Gazebo & Pergola area
@@ -85,8 +91,8 @@ function undisturbedHeight(x: number, z: number): number {
 
   // Level pads for alpine chalets
   const chalet1Flat = Math.exp(-Math.pow(Math.hypot(x + 10.6, z + 11.4) / 7.2, 2.0));
-  const chalet2Flat = Math.exp(-Math.pow(Math.hypot(x + 19.8, z + 21.0) / 7.2, 2.0));
-  const chalet3Flat = Math.exp(-Math.pow(Math.hypot(x - 17.0, z + 19.5) / 7.2, 2.0));
+  const chalet2Flat = Math.exp(-Math.pow(Math.hypot(x + 19.8, z + 23.0) / 7.2, 2.0));
+  const chalet3Flat = Math.exp(-Math.pow(Math.hypot(x - 17.0, z + 20.5) / 7.2, 2.0));
   const chaletFlat = Math.min(1, chalet1Flat + chalet2Flat + chalet3Flat);
 
   // Subtle distant snowy valley horizon

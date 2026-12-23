@@ -42,10 +42,10 @@ export function createSafetyNetTexture(): THREE.CanvasTexture {
   ctx.fillStyle = 'rgba(255, 86, 52, 0.16)';
   ctx.fillRect(0, 0, size, size);
 
-  // Crisp woven safety netting grid lines
+  // Softly anti-aliased woven safety netting grid lines (reduces grazing-angle moire shimmer)
   const step = 16;
-  ctx.strokeStyle = 'rgba(255, 76, 44, 0.92)';
-  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = 'rgba(255, 82, 48, 0.88)';
+  ctx.lineWidth = 3.2;
   for (let i = 0; i <= size; i += step) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
@@ -67,7 +67,9 @@ export function createSafetyNetTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }

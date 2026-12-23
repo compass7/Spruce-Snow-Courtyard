@@ -321,7 +321,7 @@ const FOG_AND_VALLEY_GLSL = /* glsl */ `
   }
   vec3 applyAlpineSpruceFog(vec3 rgb, vec3 worldPos, vec3 fogCol, float isSunset) {
     float camDist = length(cameraPosition - worldPos);
-    float fogFactor = 1.0 - exp(-pow(camDist * 0.00145, 1.55));
+    float fogFactor = 1.0 - exp(-pow(max(camDist * 0.00145, 0.0001), 1.55));
     float vShade = spruceValleyShade(worldPos.z);
     vec3 mistCol = isSunset > 0.5
       ? mix(fogCol, vec3(0.62, 0.62, 0.84), vShade * 0.55)

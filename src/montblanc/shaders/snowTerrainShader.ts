@@ -162,20 +162,25 @@ export function createSnowTerrainMaterial(
         slope = (slope + vec3(grains.r - 0.5, 0.0, grains.g - 0.5) * (0.085 * nearDetail)) * detail;
 
         // 2. Piste-Aligned 3D Normal-Mapped Corduroy Grooming & Organic Crossing Carve Grooves
-        float cordFade = (1.0 - smoothstep(16.0, 68.0, viewDist)) * inPiste;
+        float cordFade = (1.0 - smoothstep(12.0, 52.0, viewDist)) * inPiste;
         float cordPhase = vPisteCoord.x * 28.0 + sin(vPisteCoord.y * 0.045) * 0.65;
+        // Band-limit high-frequency corduroy ridges via screen-space derivatives to prevent moire flicker
+        float cordAA = 1.0 - smoothstep(0.65, 2.2, fwidth(cordPhase));
+        float cordFadeAA = cordFade * cordAA;
         float cordWave = sin(cordPhase);
         float cordSlope = cos(cordPhase);
 
         // Subtle crossing old snowboard / ski carve tracks following course arc length
-        float grooveA = sin(vPisteCoord.x * 0.85 + sin(vPisteCoord.y * 0.085) * 3.1);
-        float grooveB = sin(vPisteCoord.x * 1.05 - cos(vPisteCoord.y * 0.062 + 1.4) * 2.8);
+        float grooveAPhase = vPisteCoord.x * 0.85 + sin(vPisteCoord.y * 0.085) * 3.1;
+        float grooveBPhase = vPisteCoord.x * 1.05 - cos(vPisteCoord.y * 0.062 + 1.4) * 2.8;
+        float grooveA = sin(grooveAPhase);
+        float grooveB = sin(grooveBPhase);
         float carveTrack = (smoothstep(0.84, 0.98, grooveA) + smoothstep(0.86, 0.985, grooveB) * 0.8) * inPiste;
-        float carveFade = 1.0 - smoothstep(26.0, 110.0, viewDist);
+        float carveFade = (1.0 - smoothstep(24.0, 96.0, viewDist)) * (1.0 - smoothstep(0.9, 2.6, fwidth(grooveAPhase)));
 
         // Perturb slope laterally across corduroy ridges & carve grooves so raking sun sculpts real relief!
-        slope.x += cordSlope * 0.085 * cordFade;
-        slope.x += (cos(vPisteCoord.x * 0.85 + sin(vPisteCoord.y * 0.085) * 3.1) * 0.055) * carveTrack * carveFade;
+        slope.x += cordSlope * 0.075 * cordFadeAA;
+        slope.x += (cos(grooveAPhase) * 0.048) * carveTrack * carveFade;
 
         // 3. Base Snow Albedo (Clean Courtyard Snow Tone + Natural Preset Adaptation)
         float up = smoothstep(-0.32, 0.92, N.y);
@@ -215,14 +220,15 @@ export function createSnowTerrainMaterial(
         snowTone *= 1.0 + 0.22 * (drift - 0.86) + (veil + grain) * detail;
 
         // Subtle corduroy groove darkening + carve track compression (slightly cooler compacted snow)
-        snowTone *= 1.0 + cordWave * 0.024 * cordFade;
+        snowTone *= 1.0 + cordWave * 0.022 * cordFadeAA;
         snowTone *= mix(vec3(1.0), vec3(0.91, 0.94, 0.98), carveTrack * 0.42 * carveFade);
 
         // Compacted core piste slightly smoother & cooler-brighter vs fluffy powder berm
         snowTone *= mix(vec3(1.0), vec3(0.965, 0.978, 1.0), inPiste * 0.32);
 
-        // Baked hollow AO + subtle contact shade under the B-netting snow berm line
-        float netContact = 1.0 - 0.20 * exp(-pow((pisteRatio - 1.0) * 16.0, 2.0));
+        // Baked hollow AO + subtle contact shade under the B-netting snow berm line (avoid pow(neg, 2.0) NaN)
+        float netDist = (pisteRatio - 1.0) * 16.0;
+        float netContact = 1.0 - 0.20 * exp(-(netDist * netDist));
         float ao = hollowAO * netContact;
         snowTone *= mix(vec3(ao), vec3(ao * ao, ao, sqrt(ao)), 0.32);
 
@@ -276,16 +282,22 @@ export function createSnowTerrainMaterial(
         float grazing = 1.0 - saturate(dot(N, viewDirW));
         scatter += skyBounce * (0.085 + 0.055 * loose) * grazing * grazing * up * (uIsNight > 0.5 ? 0.9 : 0.75);
 
-        // Delicate view-dependent snow crystal sparkle in near/mid sunlit field
-        float sparkDist = 1.0 - smoothstep(12.0, 44.0, viewDist);
-        if (sparkDist > 0.01) {
-          vec3 halfV = normalize(sunDirN + viewDirW);
-          float specAlign = pow(saturate(dot(snowN, halfV)), 5.0);
-          vec2 cellA = floor(P.xz * 14.0 + viewDirW.xz * 0.8);
+        // Delicate view-dependent snow crystal sparkle in near/mid sunlit field (NaN-safe & anti-aliased)
+        float sparkDist = 1.0 - smoothstep(8.0, 32.0, viewDist);
+        vec2 sparkCoord = P.xz * 7.5;
+        float sparkAA = 1.0 - smoothstep(0.35, 1.15, max(fwidth(sparkCoord.x), fwidth(sparkCoord.y)));
+        if (sparkDist > 0.01 && sparkAA > 0.01) {
+          vec3 halfSum = sunDirN + viewDirW;
+          float halfLen = length(halfSum);
+          vec3 halfV = halfLen > 0.001 ? (halfSum / halfLen) : snowN;
+          float specAlign = pow(max(0.0001, saturate(dot(snowN, halfV))), 5.0);
+          vec2 cellA = floor(sparkCoord);
+          vec2 cellF = fract(sparkCoord) - 0.5;
           float sp = snowHash(cellA);
-          float glint = step(0.9935, sp) * (0.4 + 0.6 * sin(uTime * 2.6 + sp * 62.8));
-          vec3 glintCol = uIsSunset > 0.5 ? vec3(0.65, 0.42, 0.30) : (uIsNight > 0.5 ? vec3(0.38, 0.52, 0.72) : vec3(0.55, 0.62, 0.72));
-          scatter += glintCol * glint * (0.28 + 0.72 * specAlign) * sparkDist * up;
+          float cellMask = smoothstep(0.42, 0.12, length(cellF));
+          float glint = smoothstep(0.968, 0.996, sp) * cellMask * (0.45 + 0.55 * sin(uTime * 2.2 + sp * 62.8));
+          vec3 glintCol = uIsSunset > 0.5 ? vec3(0.42, 0.28, 0.20) : (uIsNight > 0.5 ? vec3(0.28, 0.38, 0.55) : vec3(0.38, 0.44, 0.52));
+          scatter += glintCol * glint * (0.28 + 0.72 * specAlign) * sparkDist * sparkAA * up;
         }
 
         totalEmissiveRadiance += scatter * diffuseColor.rgb;
@@ -309,7 +321,7 @@ export function createSnowTerrainMaterial(
         /* glsl */ `
         // Smooth atmospheric horizon depth mist matching panorama & distant spruces
         float camDist = length(cameraPosition - vWorldPos);
-        float fogFactor = 1.0 - exp(-pow(camDist * 0.00145, 1.55));
+        float fogFactor = 1.0 - exp(-pow(max(camDist * 0.00145, 0.0001), 1.55));
         vec3 mistCol = uIsSunset > 0.5
           ? mix(uFogColor, vec3(0.62, 0.62, 0.84), vTerrainDetail.z * 0.55)
           : uFogColor;
@@ -319,6 +331,6 @@ export function createSnowTerrainMaterial(
       );
   };
 
-  material.customProgramCacheKey = () => 'alpine-courtyard-snow-piste-v3';
+  material.customProgramCacheKey = () => 'alpine-courtyard-snow-piste-v4';
   return { material, uniforms };
 }

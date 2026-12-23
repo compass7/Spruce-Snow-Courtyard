@@ -1,25 +1,33 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { liveSkier, useMontBlancStore } from '../store';
+import { getSkiCharacter } from '../types';
 import { transitionRuntime } from '../../store/useAppModeStore';
-import { iceBlue } from './rider/clothing';
 import { createRider } from './rider/rig';
 import { riderGeometry, riderMaterial, updateLighting } from './rider/skin';
 
 export function SkierCharacter() {
-  const { skin, rider } = useMemo(() => {
-    const skin = riderMaterial();
-    const rider = createRider(iceBlue, riderGeometry(iceBlue), skin.material);
-    return { skin, rider };
-  }, []);
+  const selectedCharacterId = useMontBlancStore((s) => s.selectedCharacterId);
+  const skin = useMemo(() => riderMaterial(), []);
+
+  const rider = useMemo(() => {
+    const profile = getSkiCharacter(selectedCharacterId);
+    return createRider(profile, riderGeometry(profile), skin.material);
+  }, [selectedCharacterId, skin]);
+
+  useEffect(
+    () => () => {
+      rider.mesh.geometry.dispose();
+      rider.mesh.skeleton.dispose();
+    },
+    [rider],
+  );
 
   useEffect(
     () => () => {
       skin.material.dispose();
-      rider.mesh.geometry.dispose();
-      rider.mesh.skeleton.dispose();
     },
-    [skin, rider],
+    [skin],
   );
 
   useFrame(({ clock }, dt) => {
@@ -33,11 +41,13 @@ export function SkierCharacter() {
       intro ? clock.elapsedTime : s.runTime,
       phase === 'paused' ? 0 : dt,
       s.carveAngle,
-      intro ? 0.28 : Math.min(1, s.speed / 26),
+      intro ? 0.24 : Math.min(1.25, s.speed / 24),
       s.isTucking,
       s.isBraking,
       s.grabAmount,
       s.landingImpact,
+      s.boostVisual,
+      s.carveRate,
     );
   });
 

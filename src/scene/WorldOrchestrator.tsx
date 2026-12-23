@@ -97,13 +97,24 @@ export function WorldOrchestrator({ onWarmupProgress, onWarmedUp }: WorldOrchest
           if (!skiGroup || skiGroup.children.length === 0) {
             transitionRuntime.progress = 0.94;
           } else {
-            // Compile Ski shaders once behind the 100% opaque transition mist veil
+            // Compile ALL Ski shaders (including initially-hidden FX like boost sheen, buff auras,
+            // and finish fireworks) once behind the 100% opaque transition mist veil
             if (showcaseGroupRef.current) showcaseGroupRef.current.visible = false;
             skiGroup.visible = true;
             scene.fog = null;
             gl.shadowMap.autoUpdate = true;
             gl.shadowMap.needsUpdate = true;
+            const hiddenSkiNodes: THREE.Object3D[] = [];
+            skiGroup.traverse((obj) => {
+              if (!obj.visible) {
+                hiddenSkiNodes.push(obj);
+                obj.visible = true;
+              }
+            });
             gl.compile(scene, camera);
+            for (let i = 0; i < hiddenSkiNodes.length; i++) {
+              hiddenSkiNodes[i].visible = false;
+            }
             skiCompiledRef.current = true;
             transitionRuntime.progress = 1;
             useAppModeStore.getState().completeMidpointSwap();
