@@ -336,6 +336,8 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
 }));
 
 export interface LiveSkierState {
+  runTime: number;
+  boardYaw: number;
   x: number;
   y: number;
   z: number;
@@ -346,7 +348,6 @@ export interface LiveSkierState {
   heading: number; // radians, 0 = straight down -Z
   carveAngle: number; // -1..1 (heelside vs toeside!)
   leanRoll: number;
-  pitch: number;
   isAirborne: boolean;
   isBraking: boolean;
   isTucking: boolean;
@@ -361,6 +362,8 @@ export interface LiveSkierState {
 }
 
 export const liveSkier: LiveSkierState = {
+  runTime: 0,
+  boardYaw: -.64,
   x: 0,
   y: 620,
   z: -6,
@@ -371,7 +374,6 @@ export const liveSkier: LiveSkierState = {
   heading: 0,
   carveAngle: 0,
   leanRoll: 0,
-  pitch: 0,
   isAirborne: false,
   isBraking: false,
   isTucking: false,

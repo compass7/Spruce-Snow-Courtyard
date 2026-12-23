@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   getCourseCenterX,
-  getFellowRiders,
   getPisteHalfWidth,
   getSnowCannons,
   getTerrainHeight,
@@ -301,98 +300,10 @@ function GondolaLiftSystem() {
 }
 
 /**
- * 22 Colorful Animated AI Fellow Snowboarders & Skiers carving gracefully down the resort piste!
- */
-function FellowRidersLayer() {
-  const riders = useMemo(() => getFellowRiders(), []);
-  const groupRef = useRef<THREE.Group>(null);
-
-  useFrame((state) => {
-    if (transitionRuntime.activeScene !== 'ski' || !groupRef.current) return;
-    const t = state.clock.elapsedTime;
-
-    riders.forEach((r, idx) => {
-      const child = groupRef.current!.children[idx];
-      if (!child) return;
-
-      const z = r.startZ - ((t * r.speedMs) % (COURSE_LENGTH - 120));
-      const cx = getCourseCenterX(z);
-      const hw = getPisteHalfWidth(z);
-      const weave = Math.sin(t * r.weaveFreq + r.phase);
-      const weaveVel = Math.cos(t * r.weaveFreq + r.phase) * r.weaveAmp * r.weaveFreq;
-
-      const x =
-        cx +
-        THREE.MathUtils.clamp(r.baseOffsetRatio * hw + weave * r.weaveAmp, -hw + 2.2, hw - 2.2);
-      const y = getTerrainHeight(x, z);
-
-      child.position.set(x, y, z);
-      child.rotation.set(0.14, Math.atan2(-weaveVel, r.speedMs), -weave * 0.28, 'YXZ');
-    });
-  });
-
-  return (
-    <group ref={groupRef}>
-      {riders.map((r) => (
-        <group key={r.id}>
-          {/* Snowboard or Skis */}
-          {r.isSnowboard ? (
-            <mesh position={[0, 0.04, 0]} castShadow>
-              <boxGeometry args={[0.28, 0.04, 1.55]} />
-              <meshStandardMaterial color="#e5e7eb" roughness={0.4} />
-            </mesh>
-          ) : (
-            <>
-              <mesh position={[-0.14, 0.03, 0]} castShadow>
-                <boxGeometry args={[0.09, 0.03, 1.65]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.4} />
-              </mesh>
-              <mesh position={[0.14, 0.03, 0]} castShadow>
-                <boxGeometry args={[0.09, 0.03, 1.65]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.4} />
-              </mesh>
-            </>
-          )}
-          {/* Legs */}
-          <mesh position={[-0.1, 0.45, 0]} castShadow>
-            <capsuleGeometry args={[0.1, 0.55, 6, 8]} />
-            <meshStandardMaterial color={r.pantsColor} roughness={0.8} />
-          </mesh>
-          <mesh position={[0.1, 0.45, 0]} castShadow>
-            <capsuleGeometry args={[0.1, 0.55, 6, 8]} />
-            <meshStandardMaterial color={r.pantsColor} roughness={0.8} />
-          </mesh>
-          {/* Jacket Torso */}
-          <mesh position={[0, 1.05, 0]} castShadow>
-            <capsuleGeometry args={[0.2, 0.42, 6, 10]} />
-            <meshStandardMaterial color={r.jacketColor} roughness={0.7} />
-          </mesh>
-          {/* Arms */}
-          <mesh position={[-0.32, 1.02, 0]} rotation={[0, 0, 0.65]} castShadow>
-            <capsuleGeometry args={[0.07, 0.38, 5, 8]} />
-            <meshStandardMaterial color={r.jacketColor} roughness={0.7} />
-          </mesh>
-          <mesh position={[0.32, 1.02, 0]} rotation={[0, 0, -0.65]} castShadow>
-            <capsuleGeometry args={[0.07, 0.38, 5, 8]} />
-            <meshStandardMaterial color={r.jacketColor} roughness={0.7} />
-          </mesh>
-          {/* Helmet */}
-          <mesh position={[0, 1.5, 0]} castShadow>
-            <sphereGeometry args={[0.16, 10, 8]} />
-            <meshStandardMaterial color={r.helmetColor} roughness={0.45} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-/**
  * Complete Resort World Facilities & Atmosphere for the 2,600m Altay Sunset Snowboard Run:
  * - Full-length Translucent Glowing Orange-Red Safety B-Netting & Dark Flex Poles
  * - 3 Working Backlit Snow Cannons spraying sunset mist plumes
  * - Overhead Act 3 Gondola Lift System with 16 moving cabins
- * - 22 Colorful Animated AI Fellow Snowboarders & Skiers
  * - Authentic Altay Hillside Dark Winter Scrub Bushes & Rocky Outcrops (outside nets)
  * - Act 4 Warm Twilight Trail Lamps & Sunset Lodge Finish Arch
  */
@@ -515,9 +426,6 @@ export function AlpineLandmarks() {
 
       {/* 3. OVERHEAD DIAGONAL GONDOLA LIFT SYSTEM (Act 3 Twilight Canyon!) */}
       <GondolaLiftSystem />
-
-      {/* 4. 22 COLORFUL ANIMATED AI FELLOW SNOWBOARDERS & SKIERS */}
-      <FellowRidersLayer />
 
       {/* 5. NATURAL SNOW-LADEN ALPINE SPRUCES ALONG BOTH SIDES & HILLSIDE GROVES */}
       <SlopeSpruceAndDecor />

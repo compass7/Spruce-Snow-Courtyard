@@ -190,36 +190,52 @@ export function getSnowCannons(): SnowCannonPlacement[] {
   return cachedCannons;
 }
 
-/** 22 colorful fellow AI snowboarders & skiers weaving gracefully down the 2,600m piste! */
+/** Six outfits shared across the field, with different lines and turn timings. */
 export function getFellowRiders(): FellowRiderSpec[] {
   if (cachedRiders) return cachedRiders;
   const rng = seededRand(20261221);
-  const jackets = ['#d92b3a', '#1d4ed8', '#f59e0b', '#10b981', '#ec4899', '#1f2937', '#f97316', '#f8fafc'];
-  const pants = ['#1e293b', '#334155', '#0f172a', '#475569', '#1e3a5f'];
-  const helmets = ['#ffffff', '#1e293b', '#f43f5e', '#fde047', '#38bdf8'];
-
+  const outfits = [
+    ['#ef3932', '#30303b', '#e9e4df'],
+    ['#1976da', '#b63642', '#202a42'],
+    ['#336caa', '#dc842a', '#273142'],
+    ['#e9a638', '#293246', '#efeee5'],
+    ['#189a97', '#232744', '#b2ccd4'],
+    ['#993e5b', '#32425d', '#25243b'],
+  ];
   const list: FellowRiderSpec[] = [];
-  // First 3 lively fellow riders positioned right ahead of summit launch (matches Concept 03 & frame 01!)
-  const leadStarts = [-36, -62, -92];
-  const leadOffsets = [0.22, -0.18, 0.44];
+  // Staggered launch group with an open passing line.
+  const leadStarts = [-15.4, -23.8, -19.3];
+  const leadOffsets = [.164, .29, .395];
   for (let i = 0; i < 24; i++) {
-    const startZ = i < 3 ? leadStarts[i] : -(135 + (i - 3) * 105 + rng() * 42);
+    const style = i % outfits.length;
+    const [jacketColor, pantsColor, helmetColor] = outfits[style];
+    const lead = i < 3;
     list.push({
       id: `rider-${i}`,
-      startZ,
-      baseOffsetRatio: i < 3 ? leadOffsets[i] : (rng() - 0.5) * 1.15,
-      weaveAmp: 2.2 + rng() * 3.4,
-      weaveFreq: 0.42 + rng() * 0.45,
-      phase: rng() * Math.PI * 2,
-      speedMs: 7.5 + rng() * 5.2,
-      jacketColor: jackets[i % jackets.length],
-      pantsColor: pants[i % pants.length],
-      helmetColor: helmets[i % helmets.length],
-      isSnowboard: i % 3 !== 0,
+      startZ: lead ? leadStarts[i] : -(66 + (i - 3) * 90 + rng() * 34),
+      baseOffsetRatio: lead ? leadOffsets[i] : (rng() - .5) * 1.12,
+      weaveAmp: lead ? [1.68, 2.1, 1.55][i] : 1.8 + rng() * 3.1,
+      weaveFreq: .46 + rng() * .43,
+      phase: lead ? [-.66, .14, .78][i] : rng() * Math.PI * 2,
+      speedMs: lead ? [10.2, 13.5, 11.9][i] : 7.5 + rng() * 5.2,
+      jacketColor, pantsColor, helmetColor,
+      isSnowboard: style % 3 !== 1,
+      backpack: style % 3 === 2,
     });
   }
   cachedRiders = list;
   return cachedRiders;
+}
+
+// Shared by rendering, trails and overtake checks. An idle or paused run never advances.
+export function riderZ(r: FellowRiderSpec, seconds: number) {
+  return -((-r.startZ + seconds * r.speedMs) % (COURSE_LENGTH + 24));
+}
+
+export function riderX(r: FellowRiderSpec, seconds: number, z: number) {
+  const hw = getPisteHalfWidth(z);
+  const weave = Math.sin(seconds * r.weaveFreq + r.phase) * r.weaveAmp;
+  return getCourseCenterX(z) + THREE.MathUtils.clamp(r.baseOffsetRatio * hw + weave, -hw + 2.2, hw - 2.2);
 }
 
 /**

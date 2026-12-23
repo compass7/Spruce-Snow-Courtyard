@@ -169,6 +169,7 @@ export interface FellowRiderSpec {
   pantsColor: string;
   helmetColor: string;
   isSnowboard: boolean;
+  backpack: boolean;
 }
 
 export interface ScrubCluster {

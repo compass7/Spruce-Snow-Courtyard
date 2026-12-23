@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { alignToSlope } from './rider/rig';
 import { SkierCharacter } from './SkierCharacter';
 import {
   getCourseCenterX,
   getCourseTangentX,
   getFellowRiders,
+  riderX,
+  riderZ,
   getPisteHalfWidth,
   getSnowCannons,
   getTerrainHeight,
@@ -20,7 +23,7 @@ import { alpineAudio } from '../audio/AlpineAudio';
 import { transitionRuntime } from '../../store/useAppModeStore';
 
 const TRACK_MAX_SEGS = 240;
-const SPRAY_COUNT = 220;
+const SPRAY_COUNT = 320;
 
 const _norm = new THREE.Vector3();
 const _viewport = new THREE.Vector2();
@@ -72,12 +75,14 @@ const SPRAY_VERT = /* glsl */ `
   attribute float aSize;
   uniform float uPointScale;
   varying float vAge;
+  varying float vGrain;
 
   void main() {
     vAge = aAge;
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPos;
-    float puff = 0.58 + 0.92 * aAge;
+    vGrain = 1. - step(.1,aSize);
+    float puff = mix(.64 + 1.1*aAge,1.,vGrain);
     gl_PointSize = clamp(aSize * puff * (uPointScale / max(0.6, -mvPos.z)), 1.0, 92.0);
   }
 `;
@@ -87,14 +92,15 @@ const SPRAY_FRAG = /* glsl */ `
   uniform vec3 uColor;
   uniform float uOpacity;
   varying float vAge;
+  varying float vGrain;
 
   void main() {
     if (vAge < 0.0) discard;
     vec4 tex = texture2D(uMap, gl_PointCoord);
-    float env = smoothstep(0.0, 0.14, vAge) * (1.0 - smoothstep(0.32, 1.0, vAge));
+    float env = (1.0 - smoothstep(0.17, 1.0, vAge)) * mix(.51,1.42,vGrain);
     float alpha = tex.a * env * uOpacity;
     if (alpha < 0.01) discard;
-    gl_FragColor = vec4(uColor * tex.rgb, alpha);
+    gl_FragColor = vec4(uColor * tex.rgb * (1. + .64 * vGrain), alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -115,7 +121,6 @@ export function AlpineSkier() {
   const trackMeshRef = useRef<THREE.Mesh>(null);
   const sprayRef = useRef<THREE.Points>(null);
 
-  const elapsedRef = useRef(0);
   const telemetryAccumRef = useRef(0);
   const flowComboRef = useRef(1);
   const carveTimerRef = useRef(0);
@@ -240,7 +245,6 @@ export function AlpineSkier() {
     liveSkier.heading = 0;
     liveSkier.carveAngle = 0;
     liveSkier.leanRoll = 0;
-    liveSkier.pitch = 0;
     liveSkier.isAirborne = false;
     liveSkier.isBraking = false;
     liveSkier.isTucking = false;
@@ -253,7 +257,8 @@ export function AlpineSkier() {
     liveSkier.inSnowMist = 0;
     liveSkier.valleyShade = 0;
 
-    elapsedRef.current = 0;
+    liveSkier.runTime = 0;
+    liveSkier.boardYaw = -0.64;
     telemetryAccumRef.current = 0;
     flowComboRef.current = 1;
     carveTimerRef.current = 0;
@@ -286,7 +291,7 @@ export function AlpineSkier() {
 
     // Update live snowboard physics when playing
     if (isPlaying) {
-      elapsedRef.current += dt;
+      liveSkier.runTime += dt;
 
       const steerInput = (liveInput.left ? 1 : 0) - (liveInput.right ? 1 : 0);
       const tucking = liveInput.tuck && !liveInput.brake;
@@ -368,7 +373,6 @@ export function AlpineSkier() {
 
       // Ground contact & Ollie Jump physics
       const groundY = getTerrainHeight(liveSkier.x, liveSkier.z);
-      getTerrainNormal(liveSkier.x, liveSkier.z, _norm);
 
       if (liveInput.jumpQueued && !liveSkier.isAirborne) {
         liveInput.jumpQueued = false;
@@ -409,9 +413,7 @@ export function AlpineSkier() {
         liveSkier.landingImpact = Math.max(0, liveSkier.landingImpact - dt * 3.8);
       }
 
-      // Smooth board roll & pitch aligned to terrain normal + carving edge lean
-      const slopePitch = Math.atan2(_norm.z, _norm.y);
-      liveSkier.pitch = THREE.MathUtils.lerp(liveSkier.pitch, slopePitch, 1 - Math.exp(-10 * dt));
+      // Smooth carving edge lean
       const targetLean = liveSkier.carveAngle * (0.48 + (braking ? 0.16 : 0));
       liveSkier.leanRoll = THREE.MathUtils.lerp(liveSkier.leanRoll, targetLean, 1 - Math.exp(-9 * dt));
 
@@ -436,17 +438,9 @@ export function AlpineSkier() {
 
       // Check AI Fellow Rider Clean Pass Overtakes ("丝滑超车 +150")
       for (const r of fellowRiders) {
-        const rz = r.startZ - ((t * r.speedMs) % (COURSE_LENGTH - 120));
+        const rz = riderZ(r, liveSkier.runTime);
         if (Math.abs(liveSkier.z - rz) < 3.2 && !overtakenRef.current.has(r.id)) {
-          const rcx = getCourseCenterX(rz);
-          const rhw = getPisteHalfWidth(rz);
-          const rx =
-            rcx +
-            THREE.MathUtils.clamp(
-              r.baseOffsetRatio * rhw + Math.sin(t * r.weaveFreq + r.phase) * r.weaveAmp,
-              -rhw + 2.2,
-              rhw - 2.2,
-            );
+          const rx = riderX(r, liveSkier.runTime, rz);
           const dx = Math.abs(liveSkier.x - rx);
           if (dx < 5.8) {
             overtakenRef.current.add(r.id);
@@ -485,7 +479,7 @@ export function AlpineSkier() {
           speedKmh: Math.round(liveSkier.speed * 3.6),
           windKmh: Math.round(10 + liveSkier.speed * 1.15),
           headingDeg: Math.round(((liveSkier.heading * 180) / Math.PI + 360) % 360),
-          elapsedSec: elapsedRef.current,
+          elapsedSec: liveSkier.runTime,
           isAirborne: liveSkier.isAirborne,
           isCarving: Math.abs(liveSkier.carveAngle) > 0.28,
           isBraking: braking,
@@ -514,10 +508,15 @@ export function AlpineSkier() {
 
     // Apply transform to hero snowboarder group
     if (groupRef.current) {
-      groupRef.current.position.set(liveSkier.x, liveSkier.y, liveSkier.z);
-      // Slight sideways board skid yaw during hard heelside/toeside carving & braking
-      const brakeYaw = liveSkier.isBraking ? 0.62 : liveSkier.carveAngle * 0.14;
-      groupRef.current.rotation.set(liveSkier.pitch, liveSkier.heading + brakeYaw, liveSkier.leanRoll, 'YXZ');
+      // Keep the engaged edge on the slope while the board skids across the fall line.
+      const skid = isIntro ? -0.64 : liveSkier.isBraking ? -1.03 : -0.525 + liveSkier.carveAngle * 0.365;
+      liveSkier.boardYaw = THREE.MathUtils.damp(liveSkier.boardYaw, skid, 10, dt);
+      const yaw = liveSkier.heading + liveSkier.boardYaw;
+      const edge = liveSkier.leanRoll;
+      const { x, y, z } = liveSkier;
+      getTerrainNormal(x, z, _norm);
+      groupRef.current.position.set(x, y + 0.012 + Math.abs(Math.sin(edge)) * 0.135, z);
+      alignToSlope(groupRef.current, _norm, yaw, edge);
     }
 
     // --- Update Carved Single Snowboard Groove Track ---
@@ -589,28 +588,39 @@ export function AlpineSkier() {
       sprayMat.uniforms.uColor.value.copy(_tmpSprayCol);
       sprayMat.uniforms.uPointScale.value = state.gl.getDrawingBufferSize(_viewport).y * 0.5;
 
-      const emitIntensity =
-        isPlaying && !liveSkier.isAirborne
-          ? (liveSkier.isBraking ? 6 : Math.abs(liveSkier.carveAngle) > 0.25 ? 4 : 2)
-          : 0;
-
-      for (let e = 0; e < emitIntensity; e++) {
-        const idx = sprayState.cursor % SPRAY_COUNT;
-        sprayState.cursor++;
+      const yaw = liveSkier.heading + liveSkier.boardYaw;
+      const pressure = liveSkier.isBraking
+        ? 1
+        : Math.max(Math.abs(liveSkier.carveAngle), liveSkier.landingImpact);
+      const speed = Math.min(1, liveSkier.speed / 16);
+      const emit = isPlaying && !liveSkier.isAirborne ? Math.round(dt * speed * (335 + pressure * 480)) : 0;
+      for (let e = 0; e < emit; e++) {
+        const idx = sprayState.cursor++ % SPRAY_COUNT;
         const i3 = idx * 3;
-        const spread = (Math.random() - 0.5) * 0.58;
-        sprayState.pos[i3] = liveSkier.x + spread;
-        sprayState.pos[i3 + 1] = liveSkier.y + 0.1 + Math.random() * 0.14;
-        sprayState.pos[i3 + 2] = liveSkier.z + 0.52 + Math.random() * 0.42;
+        const tail = 0.26 + Math.random() * 0.44;
+        const edge = -0.085 + (Math.random() - 0.5) * 0.18;
+        const dx = Math.sin(yaw) * tail + Math.cos(yaw) * edge;
+        const dz = Math.cos(yaw) * tail - Math.sin(yaw) * edge;
+        sprayState.pos[i3] = liveSkier.x + dx;
+        sprayState.pos[i3 + 1] = liveSkier.y + 0.04 - (dx * _norm.x + dz * _norm.z) / _norm.y;
+        sprayState.pos[i3 + 2] = liveSkier.z + dz;
 
-        const sideKick = -liveSkier.carveAngle * (2.8 + Math.random() * 2.4) + (Math.random() - 0.5) * 1.4;
-        sprayState.vel[i3] = sideKick;
-        sprayState.vel[i3 + 1] = 1.35 + Math.random() * (liveSkier.isBraking ? 2.5 : 1.5);
-        sprayState.vel[i3 + 2] = 3.0 + Math.random() * 2.8;
-        sprayState.maxLife[idx] = 0.52 + Math.random() * 0.44;
+        // Carry part of the downhill momentum so the plume starts right at the edge.
+        const kick = (Math.random() - 0.7) * 2.3 + liveSkier.carveAngle * (2 + Math.random() * 2.1);
+        const carry = 0.24 + Math.random() * 0.44;
+        sprayState.vel[i3] = liveSkier.vx * carry + Math.cos(yaw) * kick;
+        sprayState.vel[i3 + 2] = liveSkier.vz * carry - Math.sin(yaw) * kick;
+        sprayState.vel[i3 + 1] =
+          0.35 +
+          Math.random() * (1.65 + pressure * 1.9) -
+          (sprayState.vel[i3] * _norm.x + sprayState.vel[i3 + 2] * _norm.z) / _norm.y;
+        sprayState.maxLife[idx] = 0.19 + Math.random() * 0.21;
         sprayState.life[idx] = sprayState.maxLife[idx];
         sprayState.ages[idx] = 0;
-        sprayState.sizes[idx] = (liveSkier.isBraking ? 1.15 : 0.88) + Math.random() * 0.65;
+        sprayState.sizes[idx] =
+          Math.random() < 0.64
+            ? 0.009 + Math.random() * 0.029
+            : 0.24 + Math.random() * (0.32 + pressure * 0.25);
       }
 
       for (let i = 0; i < SPRAY_COUNT; i++) {
@@ -620,7 +630,7 @@ export function AlpineSkier() {
           sprayState.pos[i3] += sprayState.vel[i3] * dt;
           sprayState.pos[i3 + 1] += sprayState.vel[i3 + 1] * dt;
           sprayState.pos[i3 + 2] += sprayState.vel[i3 + 2] * dt;
-          sprayState.vel[i3 + 1] -= 4.2 * dt;
+          sprayState.vel[i3 + 1] -= 9.81 * dt;
           if (sprayState.life[i] <= 0) {
             sprayState.pos[i3 + 1] = -9999;
             sprayState.ages[i] = -1;

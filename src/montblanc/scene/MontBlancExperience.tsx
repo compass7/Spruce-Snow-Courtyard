@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { AlpinePanorama } from './AlpinePanorama';
 import { AlpineTerrain } from './AlpineTerrain';
 import { AlpineLandmarks } from './AlpineLandmarks';
+import { FellowRiders } from './FellowRiders';
 import { AlpineSkier } from './AlpineSkier';
 import { AlpineCamera } from './AlpineCamera';
 import { AlpineSnowDust } from './AlpineSnowDust';
@@ -118,11 +119,12 @@ export function MontBlancExperience() {
       {/* Continuous 2,600m Corduroy Groomed Piste & Flanking Canyon Slopes */}
       <AlpineTerrain />
 
-      {/* Translucent Orange B-Netting, Backlit Snow Cannons, Overhead Gondola Lift & 22 AI Riders */}
+      {/* Translucent Orange B-Netting, Backlit Snow Cannons, Overhead Gondola Lift */}
       <AlpineLandmarks />
 
       {/* Pastel-Blue Cat-Ear Snowboarder, Carving Physics, Board Groove & Backlit Spray */}
       <AlpineSkier />
+      <FellowRiders />
 
       {/* Light GPU Windblown Snow Dust & Drifting Flurries */}
       <AlpineSnowDust />
