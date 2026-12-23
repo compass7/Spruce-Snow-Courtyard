@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import {
   getCourseCenterX,
   getFellowRiders,
-  getHillsideScrubs,
   getPisteHalfWidth,
   getSnowCannons,
   getTerrainHeight,
@@ -403,13 +402,11 @@ export function AlpineLandmarks() {
   const lightingKey = useMontBlancStore((s) => s.lighting);
 
   const polesRef = useRef<THREE.InstancedMesh>(null);
-  const scrubsRef = useRef<THREE.InstancedMesh>(null);
   const lampBulbsRef = useRef<THREE.InstancedMesh>(null);
 
   const netTex = useMemo(() => createSafetyNetTexture(), []);
   const puffTex = useMemo(() => createPowderPuffTexture(), []);
   const cannons = useMemo(() => getSnowCannons(), []);
-  const scrubs = useMemo(() => getHillsideScrubs(), []);
   const lamps = useMemo(() => getTrailLamps(), []);
 
   // Build left & right continuous 2,600m orange-red safety B-netting ribbons
@@ -445,7 +442,7 @@ export function AlpineLandmarks() {
     return new THREE.TubeGeometry(curve, 160, 0.55, 6, false);
   }, []);
 
-  // Populate static InstancedMeshes (B-net poles, hillside scrubs, Act 4 trail lamps)
+  // Populate static InstancedMeshes (B-net poles, Act 4 trail lamps)
   useEffect(() => {
     if (polesRef.current) {
       allPoles.forEach(([x, y, z], i) => {
@@ -456,18 +453,6 @@ export function AlpineLandmarks() {
         polesRef.current!.setMatrixAt(i, _dummy.matrix);
       });
       polesRef.current.instanceMatrix.needsUpdate = true;
-    }
-
-    if (scrubsRef.current) {
-      scrubs.forEach((sc, i) => {
-        const y = getTerrainHeight(sc.x, sc.z);
-        _dummy.position.set(sc.x, y - 0.1 * sc.scaleY, sc.z);
-        _dummy.rotation.set(0, sc.rotY, 0);
-        _dummy.scale.set(sc.scaleX, sc.scaleY, sc.scaleZ);
-        _dummy.updateMatrix();
-        scrubsRef.current!.setMatrixAt(i, _dummy.matrix);
-      });
-      scrubsRef.current.instanceMatrix.needsUpdate = true;
     }
 
     if (lampBulbsRef.current) {
@@ -481,7 +466,7 @@ export function AlpineLandmarks() {
       });
       lampBulbsRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [allPoles, scrubs, lamps]);
+  }, [allPoles, lamps]);
 
   const isSunset = LIGHTING_PRESETS[lightingKey].isSunsetMode;
 
@@ -534,14 +519,8 @@ export function AlpineLandmarks() {
       {/* 4. 22 COLORFUL ANIMATED AI FELLOW SNOWBOARDERS & SKIERS */}
       <FellowRidersLayer />
 
-      {/* 5. SNOW-LADEN ALPINE SPRUCES & FESTIVE DECORATIONS ALONG BOTH SIDES */}
+      {/* 5. NATURAL SNOW-LADEN ALPINE SPRUCES ALONG BOTH SIDES & HILLSIDE GROVES */}
       <SlopeSpruceAndDecor />
-
-      {/* 6. AUTHENTIC ALTAY HILLSIDE DARK WINTER SCRUB BUSHES & ROCKS (Outside Nets) */}
-      <instancedMesh ref={scrubsRef} args={[undefined, undefined, scrubs.length]}>
-        <dodecahedronGeometry args={[0.85, 0]} />
-        <meshStandardMaterial color="#2a2733" roughness={0.95} flatShading />
-      </instancedMesh>
 
       {/* 6. ACT 4 WARM TWILIGHT TRAIL LAMPS + FINISH SUNSET LODGE ARCH */}
       {lamps.map((lp, idx) => {

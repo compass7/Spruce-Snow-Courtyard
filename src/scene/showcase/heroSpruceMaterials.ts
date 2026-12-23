@@ -13,7 +13,7 @@ const wind = `
   }
 `;
 const palette = `
-  uniform float night, dusk, mode, time;
+  uniform float night, dusk, mode, time, lit;
   uniform bool natural;
   vec3 hue(float a) {
     return .56+.44*cos(vec3(0.,-2.094,2.094)+a);
@@ -32,6 +32,7 @@ export function canopyMaterials(natural = false) {
     night: { value: 1 },
     dusk: { value: 0 },
     mode: { value: 0 },
+    lit: { value: 1 },
     scale: { value: 800 },
     sun: { value: new THREE.Vector3() },
     map: { value: needleMap() },
@@ -72,7 +73,7 @@ export function canopyMaterials(natural = false) {
         vec3 pine=mix(vec3(.066,.139,.09),vec3(.013,.026,.023),night);
         pine+=vec3(.046,.018,.005)*dusk;
         if(natural) pine+=mix(vec3(.012,.026,.021),vec3(.011,.023,.035),night);
-        else pine+=lampColor(height)*vLight.y*(.041+.17*night);
+        else pine+=lampColor(height)*vLight.y*(.041+.17*night)*lit;
         gl_FragColor=vec4(pine*tex.r*tip*vLight.x,1.);
         #include <colorspace_fragment>
       }`,
@@ -114,7 +115,7 @@ export function canopyMaterials(natural = false) {
           col *= mix(vec3(1.),vec3(.69,.78,.94),night);
           col += vec3(.12,.062,.024)*night*max(normal.x,0.)*outside*exp(-.36*vPos.y);
         } else {
-          col+=lampColor(vPos.y)*(.07+.85*night)*light.y;
+          col+=lampColor(vPos.y)*(.07+.85*night)*light.y*lit;
           col+=vec3(.19,.068,.014)*night*max(normal.x,0.)*outside;
         }
         float grain=fract(sin(dot(floor(vPos*185.),vec3(12.9,78.23,36.1)))*4375.54);
@@ -164,7 +165,7 @@ export function spruceMaterials() {
         float halo=exp(-d*4.4)*.83*(1.-d);
         float core=1.-smoothstep(.056,.164,d);
         vec3 c=gold*halo+mix(gold,vec3(1.),.18)*core*3.1;
-        gl_FragColor=vec4(c*pulse*(.33+night*.94),1.);
+        gl_FragColor=vec4(c*pulse*(.33+night*.94)*lit,1.);
         #include <colorspace_fragment>
       }`,
   });

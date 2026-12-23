@@ -351,6 +351,8 @@ export function getForestSpruceBoughTexture(): THREE.CanvasTexture {
   ctx.drawImage(base, 0, 0, size, size);
 
   // Add subtle natural snow dusting across upper-outer branch tips for distant forest realism
+  // Read the pixel buffer ONCE instead of 65 synchronous GPU->CPU getImageData() stalls.
+  const imgData = ctx.getImageData(0, 0, size, size).data;
   const rng = seeded(66199);
   const cx = size * 0.5;
   for (let i = 0; i < 65; i++) {
@@ -360,7 +362,7 @@ export function getForestSpruceBoughTexture(): THREE.CanvasTexture {
     const y = size * (0.1 + t * 0.78);
     const px = Math.floor(Math.max(0, Math.min(size - 1, x)));
     const py = Math.floor(Math.max(0, Math.min(size - 1, y)));
-    if (ctx.getImageData(px, py, 1, 1).data[3] > 140) {
+    if (imgData[(py * size + px) * 4 + 3] > 140) {
       const r = 8 + rng() * 18;
       ctx.fillStyle = `rgba(222, 235, 252, ${0.42 + rng() * 0.38})`;
       ctx.beginPath();

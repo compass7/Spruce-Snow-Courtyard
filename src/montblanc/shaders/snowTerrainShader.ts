@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getLoosePowder, getSnowPBRTextures } from '../../scene/showcase/courtyardTextures';
 import { LightingConfig } from '../types';
 
 export interface SnowTerrainUniforms {
@@ -13,18 +14,19 @@ export interface SnowTerrainUniforms {
 }
 
 /**
- * Resort Groomed Corduroy & Two-Act Sunset-to-Twilight Snow Terrain Shader!
- * - Uses our 1024x1024 fresh snow PBR albedo + normal map
- * - Injects crisp Groomed Corduroy machine ridges & organic crossing snowboard carve grooves inside the piste!
- * - Act 1 & Act 2 (0..1150m): Dreamy Rosy-Pink / Peach-Gold Sunset Alpenglow snow + dramatic cobalt-indigo shadows
- * - Act 3 & Act 4 (1300..2600m): Shaded canyon piste glides smoothly into velvety Lavender-Blue Twilight snow,
- *   WHILE high elevated flanking mountain ridges (vHeightAbovePiste > 12m) burn with fiery pink "日照金山" Alpenglow!
- * - Outer mountain walls beyond the orange safety B-netting exhibit authentic Altay dark winter scrub/rock speckles!
+ * Courtyard-Grade Matte Powder Snow & Groomed Alpine Piste Shader:
+ * - Shares the Snow Courtyard's procedural multi-scale loose powder texture (`uFuzz`)
+ *   and PBR snow albedo (`uPowder`) sampled in world space for consistent tactile powder.
+ * - Three physical snow zones:
+ *   1. Core Groomed Piste: fine compacted snow with normal-mapped corduroy ridges aligned
+ *      strictly along the curving piste centerline + subtle crossing carve tracks.
+ *   2. Piste-Edge Berm: looser pushed powder bank with soft B-net contact shading.
+ *   3. Off-Piste Mountain Walls: wind-scoured sastrugi snowdrifts & loose leeward powder.
+ * - Pure matte diffuse response (zero plastic specular, soft highlight shoulder compression)
+ *   with courtyard-style cool skylight scatter, grazing rim, and two-act sunset/twilight depth.
  */
 export function createSnowTerrainMaterial(
   lighting: LightingConfig,
-  snowAlbedo: THREE.Texture,
-  snowNormal: THREE.Texture,
 ): { material: THREE.MeshStandardMaterial; uniforms: SnowTerrainUniforms } {
   const uniforms: SnowTerrainUniforms = {
     uTime: { value: 0 },
@@ -37,34 +39,31 @@ export function createSnowTerrainMaterial(
     uIsNight: { value: lighting.id === 'aurora' ? 1.0 : 0.0 },
   };
 
+  const snow = getSnowPBRTextures();
+  const fuzz = getLoosePowder();
+
   const material = new THREE.MeshStandardMaterial({
-    map: snowAlbedo,
-    normalMap: snowNormal,
-    normalScale: new THREE.Vector2(0.75, 0.75),
     color: '#ffffff',
-    roughness: 0.78,
-    metalness: 0.02,
+    roughness: 1.0,
+    metalness: 0.0,
   });
 
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime;
-    shader.uniforms.uSunDir = uniforms.uSunDir;
-    shader.uniforms.uShadowTint = uniforms.uShadowTint;
-    shader.uniforms.uAlpenglowColor = uniforms.uAlpenglowColor;
-    shader.uniforms.uValleyShadeColor = uniforms.uValleyShadeColor;
-    shader.uniforms.uFogColor = uniforms.uFogColor;
-    shader.uniforms.uIsSunset = uniforms.uIsSunset;
-    shader.uniforms.uIsNight = uniforms.uIsNight;
+    Object.assign(shader.uniforms, uniforms, {
+      uPowder: { value: snow.map },
+      uFuzz: { value: fuzz },
+    });
 
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         /* glsl */ `
         #include <common>
-        attribute vec3 aPisteMeta; // x = normalized absDx/halfW, y = heightAbovePiste, z = valleyShade (0..1)
+        attribute vec4 aTerrainDetail; // x = absDx/halfW, y = heightAbovePiste, z = valleyShade, w = hollowAO
         varying vec3 vWorldPos;
         varying vec3 vWorldNorm;
-        varying vec3 vPisteMeta;
+        varying vec4 vTerrainDetail;
+        varying vec2 vPisteCoord; // x = local lateral dx (m), y = cumulative arc length along course (m)
       `,
       )
       .replace(
@@ -74,7 +73,8 @@ export function createSnowTerrainMaterial(
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
         vWorldPos = wp.xyz;
         vWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
-        vPisteMeta = aPisteMeta;
+        vTerrainDetail = aTerrainDetail;
+        vPisteCoord = uv;
       `,
       );
 
@@ -91,22 +91,26 @@ export function createSnowTerrainMaterial(
         uniform vec3 uFogColor;
         uniform float uIsSunset;
         uniform float uIsNight;
+        uniform sampler2D uPowder;
+        uniform sampler2D uFuzz;
+
         varying vec3 vWorldPos;
         varying vec3 vWorldNorm;
-        varying vec3 vPisteMeta;
+        varying vec4 vTerrainDetail;
+        varying vec2 vPisteCoord;
 
-        float h2(vec2 p) {
-          p = fract(p * vec2(127.1, 311.7));
-          p += dot(p, p + 34.5);
+        float snowHash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
           return fract(p.x * p.y);
         }
-        float n2(vec2 p) {
+        float snowNoise(vec2 p) {
           vec2 i = floor(p);
           vec2 f = fract(p);
           vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(
-            mix(h2(i), h2(i + vec2(1.0, 0.0)), u.x),
-            mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), u.x),
+            mix(snowHash(i), snowHash(i + vec2(1.0, 0.0)), u.x),
+            mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), u.x),
             u.y
           );
         }
@@ -116,86 +120,198 @@ export function createSnowTerrainMaterial(
         '#include <color_fragment>',
         /* glsl */ `
         #include <color_fragment>
-        float pisteRatio = vPisteMeta.x;
-        float heightAbove = vPisteMeta.y;
-        float valleyShade = vPisteMeta.z;
+        vec3 N = normalize(vWorldNorm);
+        vec3 P = vWorldPos;
+        float viewDist = length(vViewPosition);
 
-        float inPiste = 1.0 - smoothstep(0.92, 1.08, pisteRatio);
-        float outsideNet = smoothstep(1.12, 1.42, pisteRatio);
+        float pisteRatio = vTerrainDetail.x;
+        float heightAbove = vTerrainDetail.y;
+        float valleyShade = vTerrainDetail.z;
+        float hollowAO = clamp(vTerrainDetail.w, 0.62, 1.0);
 
-        // 1. Crisp Groomed Corduroy machine ridges & organic crossing S-turn board grooves (Concept 03!)
-        float corduroy = sin(vWorldPos.x * 18.0 + sin(vWorldPos.z * 0.035) * 2.5) * 0.5 + 0.5;
-        float carveGroove1 = smoothstep(0.74, 0.93, n2(vec2(vWorldPos.x * 0.55 + sin(vWorldPos.z * 0.07) * 2.2, vWorldPos.z * 0.09)));
-        float carveGroove2 = smoothstep(0.76, 0.94, n2(vec2(vWorldPos.x * 0.65 - cos(vWorldPos.z * 0.05) * 2.0, vWorldPos.z * 0.11 + 7.3)));
-        float pisteTexture = (corduroy * 0.085 - (carveGroove1 + carveGroove2) * 0.075) * inPiste;
+        float inPiste = 1.0 - smoothstep(0.86, 1.02, pisteRatio);
+        float bermMask = smoothstep(0.82, 0.98, pisteRatio) * (1.0 - smoothstep(1.06, 1.32, pisteRatio));
+        float offPiste = smoothstep(1.02, 1.24, pisteRatio);
 
-        // 2. Two-Act Sunset Color Magic (Exact Reference Video!)
-        // Act 1/2: Dreamy rosy-pink/peach sunlit snow
-        // Act 3/4: Cool velvety lavender-blue canyon piste WHILE high upper ridges burn fiery rose-pink ("日照金山"!)
-        vec3 baseSnow = vec3(0.96, 0.97, 1.0);
+        // Distance-aware LOD factors matching Snow Courtyard
+        float detail = 1.0 - 0.65 * smoothstep(10.0, 58.0, viewDist);
+        float nearDetail = 1.0 - smoothstep(18.0, 38.0, viewDist);
+
+        // 1. Courtyard-style World-Space Wind-Swept Powder & Clump Micro-Relief
+        vec2 sweep = vec2(P.x - 0.42 * P.z, P.z + 0.34 * P.x - 0.48 * P.y);
+        float shelter = snowNoise(sweep * vec2(0.24, 0.14)) * 0.6 + snowNoise(sweep * vec2(0.76, 0.46)) * 0.4;
+        sweep.x += 0.14 * (shelter - 0.5);
+
+        vec4 wisps = texture2D(uFuzz, sweep * vec2(0.42, 0.135));
+        float drift = texture2D(uPowder, sweep * vec2(0.11, 0.068)).r;
+        vec4 tufts = texture2D(uFuzz, P.xz * 0.46);
+        vec4 grains = nearDetail > 0.001
+          ? texture2D(uFuzz, vec2(P.x + 0.48 * P.y, P.z - 0.66 * P.y) * 1.24)
+          : vec4(0.5);
+
+        // Loose powder distribution: compacted inside groomed piste, fluffy on berms & leeward off-piste slopes
+        float leeward = smoothstep(-0.08, 0.55, dot(N.xz, vec2(-0.75, -0.66)));
+        float offBroken = max(leeward * 0.68, 1.0 - smoothstep(0.68, 0.99, hollowAO));
+        float looseBase = mix(0.22, offBroken, offPiste);
+        looseBase = max(looseBase, bermMask * 0.78);
+        float loose = looseBase * (0.40 + 0.60 * smoothstep(0.18, 0.82, shelter));
+
+        vec3 slope = vec3(tufts.r - 0.5, 0.0, tufts.g - 0.5);
+        slope *= 0.082 + 0.31 * loose;
+        slope += vec3(1.0, 0.0, -0.42) * (wisps.r - 0.5) * (0.095 + 0.075 * offPiste) * (1.0 - loose * 0.7);
+        slope = (slope + vec3(grains.r - 0.5, 0.0, grains.g - 0.5) * (0.085 * nearDetail)) * detail;
+
+        // 2. Piste-Aligned 3D Normal-Mapped Corduroy Grooming & Organic Crossing Carve Grooves
+        float cordFade = (1.0 - smoothstep(16.0, 68.0, viewDist)) * inPiste;
+        float cordPhase = vPisteCoord.x * 28.0 + sin(vPisteCoord.y * 0.045) * 0.65;
+        float cordWave = sin(cordPhase);
+        float cordSlope = cos(cordPhase);
+
+        // Subtle crossing old snowboard / ski carve tracks following course arc length
+        float grooveA = sin(vPisteCoord.x * 0.85 + sin(vPisteCoord.y * 0.085) * 3.1);
+        float grooveB = sin(vPisteCoord.x * 1.05 - cos(vPisteCoord.y * 0.062 + 1.4) * 2.8);
+        float carveTrack = (smoothstep(0.84, 0.98, grooveA) + smoothstep(0.86, 0.985, grooveB) * 0.8) * inPiste;
+        float carveFade = 1.0 - smoothstep(26.0, 110.0, viewDist);
+
+        // Perturb slope laterally across corduroy ridges & carve grooves so raking sun sculpts real relief!
+        slope.x += cordSlope * 0.085 * cordFade;
+        slope.x += (cos(vPisteCoord.x * 0.85 + sin(vPisteCoord.y * 0.085) * 3.1) * 0.055) * carveTrack * carveFade;
+
+        // 3. Base Snow Albedo (Clean Courtyard Snow Tone + Natural Preset Adaptation)
+        float up = smoothstep(-0.32, 0.92, N.y);
+        float sunDot = dot(N, normalize(uSunDir));
+        float ridgeSunlit = smoothstep(11.0, 28.0, heightAbove) * smoothstep(-0.12, 0.45, sunDot);
+        float effectiveShade = valleyShade * (1.0 - ridgeSunlit * 0.92);
+
+        vec3 shadeBase;
+        vec3 hiBase;
         if (uIsSunset > 0.5) {
-          vec3 sunsetPinkSnow = vec3(1.0, 0.81, 0.78);
-          vec3 twilightBlueSnow = vec3(0.72, 0.79, 0.97);
+          // Clean snowy white-ivory highlights with crisp cobalt-lavender shadows; warm rose-gold comes from sun & scatter
+          vec3 sunlitShade = vec3(0.68, 0.74, 0.89);
+          vec3 valleyShadeTint = vec3(0.58, 0.66, 0.88);
+          shadeBase = mix(sunlitShade, valleyShadeTint, effectiveShade);
 
-          // High canyon slopes above the valley shadow line catch scorching fiery rose-gold Alpenglow!
-          float ridgeSunlit = smoothstep(10.0, 26.0, heightAbove) * smoothstep(-0.15, 0.45, dot(normalize(vWorldNorm), normalize(uSunDir)));
-          float effectiveShade = valleyShade * (1.0 - ridgeSunlit * 0.95);
-
-          baseSnow = mix(sunsetPinkSnow, twilightBlueSnow, effectiveShade);
-          // Intense fiery rose-pink "日照金山" glow on high sunlit mountain ridges in Act 3!
-          vec3 fieryPeak = vec3(1.06, 0.62, 0.64);
-          baseSnow = mix(baseSnow, fieryPeak, ridgeSunlit * valleyShade * 0.85);
+          vec3 sunlitHi = vec3(0.99, 0.94, 0.93);
+          vec3 valleyHi = vec3(0.84, 0.88, 0.98);
+          hiBase = mix(sunlitHi, valleyHi, effectiveShade);
+          // Warm alpenglow on elevated canyon ridges ("日照金山")
+          hiBase = mix(hiBase, vec3(1.03, 0.79, 0.76), ridgeSunlit * valleyShade * 0.78);
         } else if (uIsNight > 0.5) {
-          baseSnow = vec3(0.68, 0.80, 1.0);
+          // Blue-hour Nordic snow matching Snow Courtyard night tone
+          shadeBase = mix(vec3(0.56, 0.68, 0.88), uShadowTint, 0.36);
+          hiBase = vec3(0.88, 0.93, 1.0);
         } else {
-          baseSnow = vec3(0.95, 0.98, 1.02);
+          // Crisp alpine bluebird snow
+          shadeBase = vec3(0.74, 0.84, 0.96);
+          hiBase = vec3(0.99, 1.0, 1.01);
         }
 
-        baseSnow += pisteTexture;
+        vec3 snowTone = mix(shadeBase, hiBase, 0.20 + 0.80 * up);
 
-        // 3. Fine natural Xinjiang / Altay winter scrub & rocky speckles strictly on outer flanking mountain slopes!
-        float slopeSteep = 1.0 - clamp(vWorldNorm.y, 0.0, 1.0);
-        float rockPat = n2(vWorldPos.xz * 0.58) * 0.55 + n2(vWorldPos.xz * 1.75 + vec2(4.2, 1.8)) * 0.45;
-        float speckleMask = outsideNet * smoothstep(0.68 - slopeSteep * 0.22, 0.80 - slopeSteep * 0.16, rockPat);
-        vec3 darkScrubCol = uIsSunset > 0.5 ? vec3(0.24, 0.20, 0.26) : vec3(0.22, 0.25, 0.30);
-        baseSnow = mix(baseSnow, darkScrubCol, speckleMask * 0.72);
+        // Micro powder contrast (exact courtyard formula tuned for alpine scale)
+        float veil = (wisps.b - 0.5) * (0.105 + 0.115 * shelter) * (1.0 - loose);
+        float grain = (tufts.b - 0.5) * (0.048 + 0.38 * loose)
+                    + ((grains.b - 0.5) * (0.095 + 0.115 * loose) + (grains.a - 0.5) * 0.058) * nearDetail;
+        snowTone *= 1.0 + 0.22 * (drift - 0.86) + (veil + grain) * detail;
 
-        // 4. Fine snow-crystal micro sparkle catching the low golden sun
-        vec2 glintCell = floor(vWorldPos.xz * 12.0);
-        float sp = h2(glintCell);
-        float sparkle = step(0.991, sp) * (0.45 + 0.55 * sin(uTime * 3.0 + sp * 62.8));
-        baseSnow += (uIsSunset > 0.5 ? vec3(0.42, 0.28, 0.22) : vec3(0.28, 0.34, 0.42)) * sparkle * inPiste;
+        // Subtle corduroy groove darkening + carve track compression (slightly cooler compacted snow)
+        snowTone *= 1.0 + cordWave * 0.024 * cordFade;
+        snowTone *= mix(vec3(1.0), vec3(0.91, 0.94, 0.98), carveTrack * 0.42 * carveFade);
 
-        diffuseColor.rgb *= baseSnow;
+        // Compacted core piste slightly smoother & cooler-brighter vs fluffy powder berm
+        snowTone *= mix(vec3(1.0), vec3(0.965, 0.978, 1.0), inPiste * 0.32);
+
+        // Baked hollow AO + subtle contact shade under the B-netting snow berm line
+        float netContact = 1.0 - 0.20 * exp(-pow((pisteRatio - 1.0) * 16.0, 2.0));
+        float ao = hollowAO * netContact;
+        snowTone *= mix(vec3(ao), vec3(ao * ao, ao, sqrt(ao)), 0.32);
+
+        // Gentle wind-scoured blue-grey snow compression on very steep high canyon faces (no muddy blotches)
+        float steepFace = offPiste * smoothstep(0.28, 0.62, 1.0 - N.y);
+        float sastrugiBand = snowNoise(sweep * vec2(0.18, 0.09));
+        snowTone = mix(snowTone, shadeBase * 0.90, steepFace * smoothstep(0.42, 0.82, sastrugiBand) * 0.38);
+
+        diffuseColor.rgb *= snowTone;
       `,
       )
       .replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `
         #include <emissivemap_fragment>
-        // Luminous snow subsurface scatter (keeps lavender twilight snow & rosy sunset snow glowing & never muddy!)
-        float upW = clamp(vWorldNorm.y * 0.5 + 0.5, 0.0, 1.0);
-        float valleyShadeEm = vPisteMeta.z;
-        float ridgeEm = smoothstep(12.0, 28.0, vPisteMeta.y);
-        vec3 scatterCol = uIsSunset > 0.5
-          ? mix(vec3(0.32, 0.19, 0.21), vec3(0.24, 0.28, 0.46), valleyShadeEm * (1.0 - ridgeEm * 0.85))
-          : (uIsNight > 0.5 ? vec3(0.14, 0.22, 0.42) : vec3(0.22, 0.28, 0.36));
+        // Apply courtyard-style perturbed powder + corduroy normal into Three.js lighting!
+        vec3 snowN = normalize(N + slope - N * dot(N, slope));
+        normal = normalize(mat3(viewMatrix) * snowN);
 
-        // Extra fiery rose-pink glow on sunlit mountain ridge peaks ("日照金山" in Act 3!)
-        if (uIsSunset > 0.5 && ridgeEm > 0.05) {
-          scatterCol += vec3(0.45, 0.14, 0.18) * ridgeEm * valleyShadeEm;
+        vec3 sunDirN = normalize(uSunDir);
+        vec3 viewDirW = normalize(cameraPosition - P);
+        float sky = saturate(snowN.y);
+        float sun = dot(snowN, sunDirN);
+        float relief = smoothstep(-0.46, 0.56, sun);
+
+        float valleyShadeEm = vTerrainDetail.z;
+        float ridgeEm = smoothstep(11.0, 28.0, vTerrainDetail.y) * smoothstep(-0.12, 0.45, sun);
+        float effShadeEm = valleyShadeEm * (1.0 - ridgeEm * 0.92);
+
+        vec3 skyBounce;
+        if (uIsSunset > 0.5) {
+          skyBounce = mix(vec3(0.76, 0.68, 0.82), vec3(0.56, 0.66, 0.90), effShadeEm);
+        } else if (uIsNight > 0.5) {
+          skyBounce = vec3(0.42, 0.58, 0.86);
+        } else {
+          skyBounce = vec3(0.78, 0.87, 0.97);
         }
-        totalEmissiveRadiance += scatterCol * upW * 0.52 * diffuseColor.rgb;
+
+        // Soft sky subsurface bounce (brighter in twilight/night, restrained in high-sun daylight)
+        float scatterScale = uIsNight > 0.5 ? 0.95 : (uIsSunset > 0.5 ? 0.78 : 0.46);
+        vec3 scatter = skyBounce * (0.18 + 0.34 * sky) * (0.68 + 0.38 * relief) * scatterScale;
+
+        // Low-angle sunset grazing warmth catching corduroy ridges, berms, and high mountain peaks
+        if (uIsSunset > 0.5) {
+          float warmCatch = smoothstep(0.02, 0.74, sun) * (1.0 - effShadeEm * 0.78);
+          scatter += vec3(0.30, 0.16, 0.12) * warmCatch;
+          scatter += vec3(0.34, 0.12, 0.14) * ridgeEm * valleyShadeEm * 0.85;
+        }
+
+        // Multiple scattering grazing silhouette glow (exact courtyard soft-powder rim, zero wet glare)
+        float grazing = 1.0 - saturate(dot(N, viewDirW));
+        scatter += skyBounce * (0.085 + 0.055 * loose) * grazing * grazing * up * (uIsNight > 0.5 ? 0.9 : 0.75);
+
+        // Delicate view-dependent snow crystal sparkle in near/mid sunlit field
+        float sparkDist = 1.0 - smoothstep(12.0, 44.0, viewDist);
+        if (sparkDist > 0.01) {
+          vec3 halfV = normalize(sunDirN + viewDirW);
+          float specAlign = pow(saturate(dot(snowN, halfV)), 5.0);
+          vec2 cellA = floor(P.xz * 14.0 + viewDirW.xz * 0.8);
+          float sp = snowHash(cellA);
+          float glint = step(0.9935, sp) * (0.4 + 0.6 * sin(uTime * 2.6 + sp * 62.8));
+          vec3 glintCol = uIsSunset > 0.5 ? vec3(0.65, 0.42, 0.30) : (uIsNight > 0.5 ? vec3(0.38, 0.52, 0.72) : vec3(0.55, 0.62, 0.72));
+          scatter += glintCol * glint * (0.28 + 0.72 * specAlign) * sparkDist * up;
+        }
+
+        totalEmissiveRadiance += scatter * diffuseColor.rgb;
+      `,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `
+        #include <aomap_fragment>
+        // Matte powder snow response (identical to Snow Courtyard): eliminate plastic specular & soften hot sun peaks
+        reflectedLight.directSpecular = vec3(0.0);
+        reflectedLight.indirectSpecular = vec3(0.0);
+        vec3 direct = reflectedLight.directDiffuse;
+        float peak = max(max(direct.r, direct.g), direct.b);
+        float excess = max(0.0, peak - 0.45);
+        reflectedLight.directDiffuse *= (peak - excess + excess / (1.0 + 2.05 * excess)) / max(peak, 0.0001);
       `,
       )
       .replace(
         '#include <dithering_fragment>',
         /* glsl */ `
-        // Smooth atmospheric horizon depth mist blending far piste smoothly into the sunset mountains
+        // Smooth atmospheric horizon depth mist matching panorama & distant spruces
         float camDist = length(cameraPosition - vWorldPos);
         float fogFactor = 1.0 - exp(-pow(camDist * 0.00145, 1.55));
         vec3 mistCol = uIsSunset > 0.5
-          ? mix(uFogColor, vec3(0.62, 0.62, 0.84), vPisteMeta.z * 0.55)
+          ? mix(uFogColor, vec3(0.62, 0.62, 0.84), vTerrainDetail.z * 0.55)
           : uFogColor;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, mistCol, clamp(fogFactor, 0.0, 0.88));
         #include <dithering_fragment>
@@ -203,6 +319,6 @@ export function createSnowTerrainMaterial(
       );
   };
 
-  material.customProgramCacheKey = () => 'altay-sunset-piste-v2';
+  material.customProgramCacheKey = () => 'alpine-courtyard-snow-piste-v3';
   return { material, uniforms };
 }

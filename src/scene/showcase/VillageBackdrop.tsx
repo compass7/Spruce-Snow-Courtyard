@@ -164,8 +164,8 @@ function CompanionSnowSpruce({
       <mesh position={[0, height * 0.44, 0]} material={barkMat} castShadow receiveShadow>
         <cylinderGeometry args={[0.04, 0.24, height * 0.88, 9]} />
       </mesh>
-      <instancedMesh ref={boughsRef} args={[boughGeo, boughMat, data.boughs.length]} castShadow receiveShadow />
-      <instancedMesh ref={mantlesRef} args={[mantleGeo, mantleMat, data.mantles.length]} castShadow receiveShadow />
+      <instancedMesh ref={boughsRef} args={[boughGeo, boughMat, data.boughs.length]} receiveShadow />
+      <instancedMesh ref={mantlesRef} args={[mantleGeo, mantleMat, data.mantles.length]} receiveShadow />
     </group>
   );
 }
@@ -201,24 +201,65 @@ function SnowAlpineChalet({
   roofSnowGeo,
   porchSnowGeo,
 }: AlpineChaletProps) {
-  const smokeRef = useRef<THREE.Group>(null);
+  const smokeMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 } },
+        transparent: true,
+        depthWrite: false,
+        vertexShader: /* glsl */ `
+          attribute float aPhase;
+          uniform float uTime;
+          varying float vAlpha;
+          void main() {
+            float phase = fract(uTime * 0.14 + aPhase);
+            float scale = 0.2 + phase * 0.72;
+            vec3 offset = vec3(
+              sin(uTime * 0.65 + aPhase * 8.0) * 0.32 * phase + phase * 0.9,
+              phase * 4.6,
+              phase * 0.5
+            );
+            vec3 transformed = position * scale + offset;
+            vAlpha = (1.0 - phase) * 0.16;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying float vAlpha;
+          void main() {
+            gl_FragColor = vec4(0.784, 0.855, 0.941, vAlpha);
+            #include <colorspace_fragment>
+          }
+        `,
+      }),
+    [],
+  );
+
+  const smokeGeo = useMemo(() => {
+    const base = new THREE.SphereGeometry(0.4, 7, 6);
+    const inst = new THREE.InstancedBufferGeometry();
+    inst.index = base.index;
+    inst.attributes.position = base.attributes.position;
+    const phases = new Float32Array(8);
+    for (let i = 0; i < 8; i++) phases[i] = i / 8;
+    inst.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
+    inst.instanceCount = 8;
+    return inst;
+  }, []);
+
+  useEffect(
+    () => () => {
+      smokeGeo.dispose();
+      smokeMat.dispose();
+    },
+    [smokeGeo, smokeMat],
+  );
+
   const y = useMemo(() => getCourtyardHeight(x, z), [x, z]);
 
   useFrame((state) => {
-    if (transitionRuntime.activeScene !== 'showcase' || !smokeRef.current) return;
-    const t = state.clock.elapsedTime;
-    smokeRef.current.children.forEach((child, i) => {
-      const phase = (t * 0.14 + i / 8) % 1;
-      child.position.set(
-        Math.sin(t * 0.65 + i) * 0.32 * phase + phase * 0.9,
-        phase * 4.6,
-        phase * 0.5,
-      );
-      child.scale.setScalar(0.2 + phase * 0.72);
-      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial) {
-        child.material.opacity = (1 - phase) * 0.16;
-      }
-    });
+    if (transitionRuntime.activeScene !== 'showcase') return;
+    smokeMat.uniforms.uTime.value = state.clock.elapsedTime;
   });
 
   const renderPanedWindow = (wx: number, wy: number, wz: number, rot = 0, w = 1.0, h = 0.95) => (
@@ -298,19 +339,17 @@ function SnowAlpineChalet({
         </>
       )}
 
-      {/* Stone Chimney + Delicate Rising Smoke */}
+      {/* Stone Chimney + Delicate Rising Smoke (GPU instanced: 1 draw call) */}
       <mesh position={[-1.45, 6.0, -1.1]} castShadow>
         <boxGeometry args={[0.8, 2.3, 0.8]} />
         <meshStandardMaterial color="#424852" roughness={0.95} />
       </mesh>
-      <group ref={smokeRef} position={[-1.45, 7.25, -1.1]}>
-        {Array.from({ length: 8 }).map((_, si) => (
-          <mesh key={si}>
-            <sphereGeometry args={[0.4, 7, 6]} />
-            <meshBasicMaterial color="#c8daf0" transparent opacity={0.14} depthWrite={false} />
-          </mesh>
-        ))}
-      </group>
+      <mesh
+        position={[-1.45, 7.25, -1.1]}
+        geometry={smokeGeo}
+        material={smokeMat}
+        frustumCulled={false}
+      />
     </group>
   );
 }
@@ -431,12 +470,12 @@ export function VillageBackdrop() {
         scale: new THREE.Vector3(r * 0.065, h * 0.72, r * 0.065),
       });
 
-      const tiers = 13;
+      const tiers = 10;
       for (let t = 0; t < tiers; t++) {
         const s = t / (tiers - 1);
         const ty = y + h * (0.1 + s * 0.84);
         const tr = r * (1.16 * (1 - Math.pow(s, 0.85)) + 0.16);
-        const spokes = t < 6 ? 6 : t < 10 ? 5 : 4;
+        const spokes = t < 5 ? 5 : t < 8 ? 4 : 3;
         const yawBase = rng() * Math.PI * 2 + t * 2.39996;
 
         for (let k = 0; k < spokes; k++) {
@@ -499,7 +538,7 @@ export function VillageBackdrop() {
     const winBoost = lit ? 0.28 + night * 1.45 : 0.08;
     windowMat.color.setRGB(1.0 * winBoost, 0.68 * winBoost, 0.28 * winBoost);
 
-    const lampBoost = 0.35 + night * 2.5;
+    const lampBoost = lit ? 0.35 + night * 2.5 : 0.08;
     distantLampMat.color.setRGB(1.0 * lampBoost, 0.78 * lampBoost, 0.42 * lampBoost);
 
     if (rightSpruceLightRef.current) {

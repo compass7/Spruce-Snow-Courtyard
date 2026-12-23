@@ -87,6 +87,7 @@ export function ShowcaseHUD({ orientationButton }: { orientationButton: ReactNod
   const autoTime = useWorldStore((s) => s.autoTime);
   const snowIntensity = useWorldStore((s) => s.snowIntensity);
   const treeLightMode = useWorldStore((s) => s.treeLightMode);
+  const treeLit = useWorldStore((s) => s.treeLit);
   const cabinLit = useWorldStore((s) => s.cabinLit);
   const frontGateOpen = useWorldStore((s) => s.frontGateOpen);
   const rearGateOpen = useWorldStore((s) => s.rearGateOpen);
@@ -264,12 +265,23 @@ export function ShowcaseHUD({ orientationButton }: { orientationButton: ReactNod
                   cycleTreeLightMode();
                   triggerTreeShake();
                 }}
-                className={`${CONTROL_BUTTON} text-amber-200 hover:bg-amber-400/20 border-amber-300/35`}
+                aria-pressed={treeLit}
+                className={`${CONTROL_BUTTON} ${
+                  treeLit
+                    ? 'text-amber-200 hover:bg-amber-400/20 border-amber-300/35'
+                    : 'text-slate-300/75 hover:bg-white/15'
+                }`}
               >
                 <Sparkles className="w-3 h-3" />
                 <span>
                   树灯:{' '}
-                  {treeLightMode === 'warm' ? '暖金' : treeLightMode === 'twinkle' ? '星闪' : '七彩'}
+                  {!treeLit
+                    ? '关'
+                    : treeLightMode === 'warm'
+                      ? '暖金'
+                      : treeLightMode === 'twinkle'
+                        ? '星闪'
+                        : '七彩'}
                 </span>
               </button>
 
@@ -343,7 +355,7 @@ export function ShowcaseHUD({ orientationButton }: { orientationButton: ReactNod
                 ? 'bg-sky-400/25 border-sky-300/50 text-sky-200'
                 : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
             }`}
-            title={autoTime ? '暂停昼夜流逝' : '开启昼夜自动流逝'}
+            title={autoTime ? '暂停昼夜流逝（灯光随昼夜自动开关中）' : '开启昼夜自动流逝（灯光随昼夜自动开关）'}
           >
             {autoTime ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
           </button>

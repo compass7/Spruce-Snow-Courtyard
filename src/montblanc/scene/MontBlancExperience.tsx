@@ -6,6 +6,7 @@ import { AlpineTerrain } from './AlpineTerrain';
 import { AlpineLandmarks } from './AlpineLandmarks';
 import { AlpineSkier } from './AlpineSkier';
 import { AlpineCamera } from './AlpineCamera';
+import { AlpineSnowDust } from './AlpineSnowDust';
 import { LIGHTING_PRESETS } from '../types';
 import { liveSkier, useMontBlancStore } from '../store';
 import { transitionRuntime } from '../../store/useAppModeStore';
@@ -122,6 +123,9 @@ export function MontBlancExperience() {
 
       {/* Pastel-Blue Cat-Ear Snowboarder, Carving Physics, Board Groove & Backlit Spray */}
       <AlpineSkier />
+
+      {/* Light GPU Windblown Snow Dust & Drifting Flurries */}
+      <AlpineSnowDust />
 
       {/* Insta360 X6 Action Follow Camera */}
       <AlpineCamera />

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { envRuntime, useWorldStore } from '../../store/useWorldStore';
+import { envRuntime, requestShadowUpdate, useWorldStore } from '../../store/useWorldStore';
 import { transitionRuntime } from '../../store/useAppModeStore';
 import { createCourtyardSnowMaterial, updateSnowLight } from '../../shaders/courtyardSnowShader';
 import { buildFence, buildFrontGateLeaf, buildFrontPortal, buildGateLeaf, type GateLeaf } from './fenceGeometry';
@@ -47,7 +47,13 @@ function CourtyardGate({ gate, leaf, cedar, snow, metal }: CourtyardGateProps) {
   useFrame((_, dt) => {
     if (transitionRuntime.activeScene !== 'showcase') return;
     const goal = open ? 1 : 0;
-    opening.current += THREE.MathUtils.clamp(goal - opening.current, -dt, dt);
+    const remaining = goal - opening.current;
+    if (Math.abs(remaining) > 0.0005) {
+      opening.current += THREE.MathUtils.clamp(remaining, -dt, dt);
+      requestShadowUpdate(2);
+    } else {
+      opening.current = goal;
+    }
     const swing = 1.91 * THREE.MathUtils.smoothstep(opening.current, 0, 1);
     if (leftHinge.current) leftHinge.current.rotation.y = swing;
     if (rightHinge.current) rightHinge.current.rotation.y = Math.PI - swing;
@@ -116,6 +122,7 @@ export function SnowCourtyardArchitecture() {
   }, []);
   const fenceLampLightLRef = useRef<THREE.PointLight>(null);
   const fenceLampLightRRef = useRef<THREE.PointLight>(null);
+  const portalBulbsRef = useRef<THREE.InstancedMesh>(null);
 
   const fence = useMemo(buildFence, []);
   const leaf = useMemo(() => buildGateLeaf(gatePostX - 0.13), []);
@@ -184,12 +191,23 @@ export function SnowCourtyardArchitecture() {
     [],
   );
 
-  // Attach SpotLight target cleanly
+  // Attach SpotLight target cleanly & populate instanced portal string bulbs
   useEffect(() => {
     if (gateSpotRef.current) {
       gateSpotRef.current.target = gateSpotTarget;
     }
   }, [gateSpotTarget]);
+
+  useEffect(() => {
+    const mesh = portalBulbsRef.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    portal.bulbs.forEach((p, i) => {
+      m.makeTranslation(p[0], p[1], p[2]);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [portal.bulbs]);
 
   useFrame((state, dt) => {
     if (transitionRuntime.activeScene !== 'showcase') return;
@@ -250,11 +268,12 @@ export function SnowCourtyardArchitecture() {
         <mesh geometry={portal.wood} material={cedar} castShadow receiveShadow />
         <mesh geometry={portal.snow} material={roofSnowMat} castShadow receiveShadow />
         <mesh geometry={portal.cable} material={darkMetalMat} />
-        {portal.bulbs.map((p, i) => (
-          <mesh key={i} position={p} material={filamentMat}>
-            <sphereGeometry args={[0.03, 10, 8]} />
-          </mesh>
-        ))}
+        <instancedMesh
+          ref={portalBulbsRef}
+          args={[undefined, filamentMat, portal.bulbs.length]}
+        >
+          <sphereGeometry args={[0.03, 10, 8]} />
+        </instancedMesh>
         <group position={portal.star} onClick={handleToggleLights}>
           <mesh geometry={starGeometry} material={starMat} castShadow />
           <mesh position={[0, -0.21, 0]} material={darkMetalMat}>

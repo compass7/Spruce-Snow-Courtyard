@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { envRuntime, useWorldStore } from './useWorldStore';
+import { envRuntime, requestShadowUpdate, useWorldStore } from './useWorldStore';
 import { liveInput, useMontBlancStore } from '../montblanc/store';
 import { soundManager } from '../audio/SoundManager';
 import { alpineAudio } from '../montblanc/audio/AlpineAudio';
@@ -133,6 +133,7 @@ export const useAppModeStore = create<AppModeState>((set, get) => ({
       // Restore Showcase season & gently dissolve frost override as mist clears
       useWorldStore.getState().restoreSeasonAfterSki();
       useMontBlancStore.getState().resetToIntro();
+      requestShadowUpdate(4);
       soundManager.setShowcaseAmbient(true);
       soundManager.playChime();
     }

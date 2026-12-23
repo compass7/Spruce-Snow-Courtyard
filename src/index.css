@@ -11,7 +11,7 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #07101d;
+    background-color: #0a1d47;
     touch-action: none;
   }
 }
@@ -206,7 +206,7 @@ input[type='range'].nordic-slider::-webkit-slider-thumb:hover {
 /* Size the scene and its HUD together, including on phones with rotation locked. */
 .world-stage {
   container-type: size;
-  height: 100dvh;
+  height: 100%;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

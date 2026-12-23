@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { soundManager } from '../../audio/SoundManager';
 import { transitionRuntime, useAppModeStore } from '../../store/useAppModeStore';
 import { envRuntime, useWorldStore } from '../../store/useWorldStore';
+import { damp } from '../../utils/math';
 import { TreeSnowBurst } from './TreeSnowBurst';
 import { treeBase } from './courtyardHeight';
 import { getBarkTexture } from './courtyardTextures';
@@ -27,8 +28,12 @@ export function HeroChristmasSpruce() {
   const hooks = useRef<THREE.InstancedMesh>(null);
   const top = useRef<THREE.Group>(null);
   const halo = useRef<THREE.SpriteMaterial>(null);
+  const starRim = useRef<THREE.MeshBasicMaterial>(null);
   const groundLight = useRef<THREE.PointLight>(null);
+  const treeLitFactor = useRef(1);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const ballRadii = useMemo(() => tree.balls.map((b) => Math.hypot(b.pos.x, b.pos.z)), [tree]);
+  const ballUpdateAccum = useRef(1);
   const [hover, setHover] = useState(false);
   const inCourtyard = useAppModeStore((s) => s.activeScene === 'showcase');
   useCursor(hover && inCourtyard);
@@ -53,49 +58,72 @@ export function HeroChristmasSpruce() {
     balls.current!.instanceColor!.needsUpdate = true;
   }, [tree]);
 
-  useFrame(({ gl, camera, clock }) => {
+  useFrame(({ gl, camera, clock }, rawDt) => {
     if (transitionRuntime.activeScene !== 'showcase') return;
+    const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime,
       night = envRuntime.dayNight.nightFactor,
       shake = envRuntime.treeShakeTimer;
-    const mode = useWorldStore.getState().treeLightMode;
+    const world = useWorldStore.getState();
+    const mode = world.treeLightMode;
+    treeLitFactor.current = damp(treeLitFactor.current, world.treeLit ? 1 : 0, 5.0, dt);
+    const litF = treeLitFactor.current;
     const u = materials.uniforms;
     u.time.value = t;
     u.shake.value = shake;
     u.night.value = night;
     u.dusk.value = Math.max(0, 1 - Math.abs(envRuntime.effectiveTime - 17.5) / 2.2);
     u.mode.value = mode === 'warm' ? 0 : mode === 'twinkle' ? 1 : 2;
+    u.lit.value = litF;
     u.sun.value.copy(envRuntime.dayNight.lightDirection);
     u.scale.value = gl.getDrawingBufferSize(drawingSize).y * camera.projectionMatrix.elements[5] * 0.5;
     top.current!.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);
     top.current!.rotation.z = 0.017 * Math.sin(0.8 * t) + 0.055 * shake * Math.sin(shake * 24);
-    halo.current!.opacity = (0.12 + 0.52 * night) * (0.93 + 0.07 * Math.sin(t * 2));
-    groundLight.current!.intensity = 0.16 + night * 2.45;
+    halo.current!.opacity = (0.12 + 0.52 * night) * (0.93 + 0.07 * Math.sin(t * 2)) * litF;
+    if (starRim.current) {
+      starRim.current.color.setRGB(
+        0.72 + (2.65 - 0.72) * litF,
+        0.54 + (1.63 - 0.54) * litF,
+        0.22 + (0.46 - 0.22) * litF,
+      );
+    }
+    groundLight.current!.intensity = (0.16 + night * 2.45) * litF;
 
-    tree.balls.forEach(({ pos, size }, i) => {
-      const swing = 0.04 * Math.sin(t * 1.5 + i) + 0.31 * shake * Math.sin(shake * 20 + i * 0.2);
-      const len = 0.104 + size * 0.64;
-      // Apply the same branch-tip motion to the whole pendant, including its cap.
-      const wobble = Math.sin(25 * shake - pos.y * 0.7) * shake;
-      const breeze = Math.sin(t * 1.1 + pos.y * 1.8 + pos.x) * 0.009;
-      dummy.position.copy(pos);
-      dummy.position.y += Math.hypot(pos.x, pos.z) * (breeze + 0.065 * wobble);
-      dummy.position.x += 0.0016 * pos.y * pos.y * (breeze * 1.7 + 0.82 * wobble);
-      dummy.rotation.set(0, 0, swing);
-      dummy.translateY(-len * 0.5);
-      dummy.scale.set(0.006, len, 0.006);
-      dummy.updateMatrix();
-      hooks.current!.setMatrixAt(i, dummy.matrix);
-      dummy.translateY(-len * 0.5);
-      dummy.scale.set(size * 0.27, 0.047, size * 0.27);
-      dummy.updateMatrix();
-      caps.current!.setMatrixAt(i, dummy.matrix);
-      dummy.translateY(-size);
-      dummy.scale.setScalar(size);
-      dummy.updateMatrix();
-      balls.current!.setMatrixAt(i, dummy.matrix);
-    });
-    for (const ref of [balls, caps, hooks]) ref.current!.instanceMatrix.needsUpdate = true;
+    // Update ornaments at full frame rate during active shake, and at 30Hz during gentle idle breeze
+    ballUpdateAccum.current += Math.min(rawDt, 0.05);
+    if (shake > 0.001 || ballUpdateAccum.current >= 0.032) {
+      ballUpdateAccum.current = 0;
+      const ballsMesh = balls.current!;
+      const capsMesh = caps.current!;
+      const hooksMesh = hooks.current!;
+      for (let i = 0; i < tree.balls.length; i++) {
+        const { pos, size } = tree.balls[i];
+        const swing = 0.04 * Math.sin(t * 1.5 + i) + 0.31 * shake * Math.sin(shake * 20 + i * 0.2);
+        const len = 0.104 + size * 0.64;
+        // Apply the same branch-tip motion to the whole pendant, including its cap.
+        const wobble = shake > 0.001 ? Math.sin(25 * shake - pos.y * 0.7) * shake : 0;
+        const breeze = Math.sin(t * 1.1 + pos.y * 1.8 + pos.x) * 0.009;
+        dummy.position.copy(pos);
+        dummy.position.y += ballRadii[i] * (breeze + 0.065 * wobble);
+        dummy.position.x += 0.0016 * pos.y * pos.y * (breeze * 1.7 + 0.82 * wobble);
+        dummy.rotation.set(0, 0, swing);
+        dummy.translateY(-len * 0.5);
+        dummy.scale.set(0.006, len, 0.006);
+        dummy.updateMatrix();
+        hooksMesh.setMatrixAt(i, dummy.matrix);
+        dummy.translateY(-len * 0.5);
+        dummy.scale.set(size * 0.27, 0.047, size * 0.27);
+        dummy.updateMatrix();
+        capsMesh.setMatrixAt(i, dummy.matrix);
+        dummy.translateY(-size);
+        dummy.scale.setScalar(size);
+        dummy.updateMatrix();
+        ballsMesh.setMatrixAt(i, dummy.matrix);
+      }
+      ballsMesh.instanceMatrix.needsUpdate = true;
+      capsMesh.instanceMatrix.needsUpdate = true;
+      hooksMesh.instanceMatrix.needsUpdate = true;
+    }
   });
 
   return (
@@ -134,7 +162,7 @@ export function HeroChristmasSpruce() {
           <meshBasicMaterial vertexColors side={THREE.DoubleSide} toneMapped={false} />
         </mesh>
         <mesh geometry={star.rim}>
-          <meshBasicMaterial color={[2.65, 1.63, 0.46]} toneMapped={false} />
+          <meshBasicMaterial ref={starRim} color={[2.65, 1.63, 0.46]} toneMapped={false} />
         </mesh>
         <sprite scale={1.38} position={[0, 0, 0.11]}>
           <spriteMaterial

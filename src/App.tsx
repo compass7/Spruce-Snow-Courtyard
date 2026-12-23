@@ -50,16 +50,16 @@ export function App() {
   }, []);
 
   return (
-    <div className={`world-stage relative w-full h-full overflow-hidden bg-[#07101d] ${rotated ? 'rotated' : ''}`}>
+    <div className={`world-stage relative w-full h-full overflow-hidden bg-[#0a1d47] ${rotated ? 'rotated' : ''}`}>
       <Canvas
         resize={{ offsetSize: true, debounce: 0 }}
         onPointerDownCapture={mapPointer}
         onPointerMoveCapture={mapPointer}
         shadows="percentage"
-        dpr={[1, 2]}
-        camera={{ position: [0.05, 3.2, 18.8], fov: 45, near: 0.25, far: 7200 }}
+        dpr={[1, 1.5]}
+        camera={{ position: [0.05, 3.95, 20.6], fov: 46.5, near: 0.25, far: 7200 }}
         gl={{
-          antialias: true,
+          antialias: false,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,

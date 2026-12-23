@@ -1,7 +1,7 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { envRuntime, useWorldStore } from '../../store/useWorldStore';
+import { envRuntime, requestShadowUpdate, useWorldStore } from '../../store/useWorldStore';
 import { transitionRuntime } from '../../store/useAppModeStore';
 
 /**
@@ -16,6 +16,11 @@ export function DynamicLights() {
   const quality = useWorldStore((s) => s.quality);
 
   const shadowMapSize = quality === 'high' ? 2048 : quality === 'medium' ? 1024 : 512;
+  const lastDirRef = useRef(new THREE.Vector3(NaN, NaN, NaN));
+
+  useEffect(() => {
+    requestShadowUpdate(3);
+  }, [quality]);
 
   useFrame(() => {
     if (transitionRuntime.activeScene !== 'showcase') return;
@@ -29,13 +34,16 @@ export function DynamicLights() {
     if (dirLightRef.current) {
       dirLightRef.current.color.copy(dn.sunColor);
       dirLightRef.current.intensity = dn.sunIntensity;
-      dirLightRef.current.position.set(
-        focusX + dn.lightDirection.x * 46,
-        focusY + dn.lightDirection.y * 46,
-        focusZ + dn.lightDirection.z * 46,
-      );
-      dirLightRef.current.target.position.set(focusX, focusY, focusZ);
-      dirLightRef.current.target.updateMatrixWorld();
+      if (lastDirRef.current.distanceToSquared(dn.lightDirection) > 1e-8) {
+        lastDirRef.current.copy(dn.lightDirection);
+        dirLightRef.current.position.set(
+          focusX + dn.lightDirection.x * 46,
+          focusY + dn.lightDirection.y * 46,
+          focusZ + dn.lightDirection.z * 46,
+        );
+        dirLightRef.current.target.position.set(focusX, focusY, focusZ);
+        dirLightRef.current.target.updateMatrixWorld();
+      }
     }
 
     if (hemiLightRef.current) {

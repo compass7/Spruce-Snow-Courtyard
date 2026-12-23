@@ -226,7 +226,16 @@ export function sampleDayNightInto(hourInput: number, out: SampledDayNight): Sam
 
 export const TIME_SHORTCUTS = [
   { label: '雪夜', hour: 19.75, icon: 'bluehour' },
-  { label: '黄昏余晖', hour: 17.5, icon: 'sunset' },
   { label: '晴雪正午', hour: 12.5, icon: 'sun' },
+  { label: '黄昏余晖', hour: 17.5, icon: 'sunset' },
   { label: '极光深夜', hour: 23.0, icon: 'moon' },
 ] as const;
+
+/**
+ * Automatic day/night lighting schedule used when autoTime is active:
+ * Lights switch ON at dusk (17:12+) through night and switch OFF after sunrise (06:48+).
+ */
+export function shouldLightsBeOn(hourInput: number): boolean {
+  const hour = ((hourInput % 24) + 24) % 24;
+  return hour >= 17.2 || hour < 6.8;
+}

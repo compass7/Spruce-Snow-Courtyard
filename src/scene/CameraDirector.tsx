@@ -50,9 +50,14 @@ export function CameraDirector() {
   const cameraPreset = useWorldStore((s) => s.cameraPreset);
   const cameraPresetSeq = useWorldStore((s) => s.cameraPresetSeq);
 
-  const presetAnimating = useRef(true);
+  const presetAnimating = useRef(false);
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     presetAnimating.current = true;
   }, [cameraPreset, cameraPresetSeq]);
 
@@ -145,7 +150,7 @@ export function CameraDirector() {
       minDistance={4.8}
       maxDistance={42}
       minPolarAngle={0.22}
-      target={[0.95, 2.85, -2.0]}
+      target={[1.25, 3.05, -2.0]}
     />
   );
 }

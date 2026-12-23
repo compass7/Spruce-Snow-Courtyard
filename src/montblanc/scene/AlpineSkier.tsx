@@ -23,10 +23,81 @@ const TRACK_MAX_SEGS = 240;
 const SPRAY_COUNT = 220;
 
 const _norm = new THREE.Vector3();
-const _sunlitSpray = new THREE.Color('#ffcca8'); // Backlit golden-peach sunset snow spray!
+const _viewport = new THREE.Vector2();
+const _sunlitSpray = new THREE.Color('#ffece2'); // Clean backlit warm-white peach sunset snow spray!
 const _valleySpray = new THREE.Color('#c8d4f5'); // Cool lavender-white twilight spray in Act 3!
 const _daySpray = new THREE.Color('#ffffff');
+const _nightSpray = new THREE.Color('#a8c8f5');
 const _tmpSprayCol = new THREE.Color();
+
+const _trackGrooveSunlit = new THREE.Color('#7f83a8');
+const _trackGrooveValley = new THREE.Color('#5a6d9c');
+const _trackGrooveDay = new THREE.Color('#95b2d4');
+const _trackGrooveNight = new THREE.Color('#324d85');
+const _trackRimSunlit = new THREE.Color('#fff0e8');
+const _trackRimValley = new THREE.Color('#d4e0fa');
+const _trackRimDay = new THREE.Color('#ffffff');
+const _trackRimNight = new THREE.Color('#9cbef0');
+
+const TRACK_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const TRACK_FRAG = /* glsl */ `
+  uniform vec3 uGrooveColor;
+  uniform vec3 uRimColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    float across = abs(vUv.x - 0.5) * 2.0; // 0 center -> 1 outer edge
+    float edgeMask = 1.0 - smoothstep(0.68, 1.0, across);
+    float centerGroove = 1.0 - smoothstep(0.0, 0.58, across);
+    float snowRim = smoothstep(0.42, 0.72, across) * (1.0 - smoothstep(0.76, 1.0, across));
+    float tailFade = smoothstep(0.0, 0.28, vUv.y);
+    vec3 col = mix(uGrooveColor, uRimColor, snowRim * 0.72);
+    float alpha = (centerGroove * 0.78 + snowRim * 0.42) * edgeMask * tailFade * uOpacity;
+    if (alpha < 0.008) discard;
+    gl_FragColor = vec4(col, alpha);
+    #include <colorspace_fragment>
+  }
+`;
+
+const SPRAY_VERT = /* glsl */ `
+  attribute float aAge;
+  attribute float aSize;
+  uniform float uPointScale;
+  varying float vAge;
+
+  void main() {
+    vAge = aAge;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+    float puff = 0.58 + 0.92 * aAge;
+    gl_PointSize = clamp(aSize * puff * (uPointScale / max(0.6, -mvPos.z)), 1.0, 92.0);
+  }
+`;
+
+const SPRAY_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying float vAge;
+
+  void main() {
+    if (vAge < 0.0) discard;
+    vec4 tex = texture2D(uMap, gl_PointCoord);
+    float env = smoothstep(0.0, 0.14, vAge) * (1.0 - smoothstep(0.32, 1.0, vAge));
+    float alpha = tex.a * env * uOpacity;
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(uColor * tex.rgb, alpha);
+    #include <colorspace_fragment>
+  }
+`;
 
 /**
  * Fluid Healing Snowboard Physics, Carved Single-Board Groove Ribbon & Backlit Powder Spray!
@@ -56,9 +127,11 @@ export function AlpineSkier() {
   const fellowRiders = useMemo(() => getFellowRiders(), []);
   const puffTex = useMemo(() => createPowderPuffTexture(), []);
 
-  // --- Carved Single Snowboard Ribbon Track ---
+  // --- Carved Single Snowboard Ribbon Track (Soft-Edged Recessed Groove + Pushed Snow Rim) ---
   const trackState = useMemo(() => {
-    const positions = new Float32Array((TRACK_MAX_SEGS + 1) * 2 * 3);
+    const vertCount = (TRACK_MAX_SEGS + 1) * 2;
+    const positions = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
     const indices: number[] = [];
     for (let i = 0; i < TRACK_MAX_SEGS; i++) {
       const a = i * 2;
@@ -69,31 +142,87 @@ export function AlpineSkier() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     geo.setDrawRange(0, 0);
     return {
       geo,
       positions,
-      points: [] as { x: number; y: number; z: number; nx: number; nz: number }[],
+      uvs,
+      points: [] as { x: number; y: number; z: number; nx: number; nz: number; hw: number }[],
       lastZ: 0,
     };
   }, []);
 
-  // --- Backlit Golden-Pink Powder Rooster Tail Spray ---
+  const trackMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uGrooveColor: { value: _trackGrooveSunlit.clone() },
+          uRimColor: { value: _trackRimSunlit.clone() },
+          uOpacity: { value: 0.42 },
+        },
+        vertexShader: TRACK_VERT,
+        fragmentShader: TRACK_FRAG,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    [],
+  );
+
+  // --- Backlit Golden-Pink Powder Rooster Tail Spray (Smooth Lifecycle Puff & Fade) ---
   const sprayState = useMemo(() => {
     const pos = new Float32Array(SPRAY_COUNT * 3);
     const vel = new Float32Array(SPRAY_COUNT * 3);
     const life = new Float32Array(SPRAY_COUNT);
     const maxLife = new Float32Array(SPRAY_COUNT);
+    const ages = new Float32Array(SPRAY_COUNT);
+    const sizes = new Float32Array(SPRAY_COUNT);
     for (let i = 0; i < SPRAY_COUNT; i++) {
       pos[i * 3 + 1] = -9999;
       life[i] = 0;
       maxLife[i] = 0.65;
+      ages[i] = -1;
+      sizes[i] = 1.1;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    return { geo, pos, vel, life, maxLife, cursor: 0 };
+    geo.setAttribute('aAge', new THREE.BufferAttribute(ages, 1));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    return { geo, pos, vel, life, maxLife, ages, sizes, cursor: 0 };
   }, []);
+
+  const sprayMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: puffTex },
+          uColor: { value: _sunlitSpray.clone() },
+          uOpacity: { value: 0.72 },
+          uPointScale: { value: 420 },
+        },
+        vertexShader: SPRAY_VERT,
+        fragmentShader: SPRAY_FRAG,
+        transparent: true,
+        depthWrite: false,
+      }),
+    [puffTex],
+  );
+
+  useEffect(
+    () => () => {
+      trackState.geo.dispose();
+      trackMat.dispose();
+      sprayState.geo.dispose();
+      sprayMat.dispose();
+      puffTex.dispose();
+    },
+    [trackState, trackMat, sprayState, sprayMat, puffTex],
+  );
 
   // Reset skier cleanly at Sunset Summit Crest on every new run / intro reset
   useEffect(() => {
@@ -138,9 +267,11 @@ export function AlpineSkier() {
 
     for (let i = 0; i < SPRAY_COUNT; i++) {
       sprayState.life[i] = 0;
+      sprayState.ages[i] = -1;
       sprayState.pos[i * 3 + 1] = -9999;
     }
     (sprayState.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (sprayState.geo.attributes.aAge as THREE.BufferAttribute).needsUpdate = true;
   }, [runId, trackState, sprayState]);
 
   useFrame((state, rawDt) => {
@@ -390,66 +521,96 @@ export function AlpineSkier() {
     }
 
     // --- Update Carved Single Snowboard Groove Track ---
-    if (isPlaying && !liveSkier.isAirborne && Math.abs(liveSkier.z - trackState.lastZ) > 0.55) {
+    if (lighting.isSunsetMode) {
+      trackMat.uniforms.uGrooveColor.value
+        .copy(_trackGrooveSunlit)
+        .lerp(_trackGrooveValley, liveSkier.valleyShade * 0.85);
+      trackMat.uniforms.uRimColor.value
+        .copy(_trackRimSunlit)
+        .lerp(_trackRimValley, liveSkier.valleyShade * 0.85);
+    } else if (lighting.id === 'aurora') {
+      trackMat.uniforms.uGrooveColor.value.copy(_trackGrooveNight);
+      trackMat.uniforms.uRimColor.value.copy(_trackRimNight);
+    } else {
+      trackMat.uniforms.uGrooveColor.value.copy(_trackGrooveDay);
+      trackMat.uniforms.uRimColor.value.copy(_trackRimDay);
+    }
+
+    if (isPlaying && !liveSkier.isAirborne && Math.abs(liveSkier.z - trackState.lastZ) > 0.5) {
       trackState.lastZ = liveSkier.z;
       const rightX = Math.cos(liveSkier.heading);
       const rightZ = -Math.sin(liveSkier.heading);
+      const hw = liveSkier.isBraking ? 0.52 : 0.24 + Math.abs(liveSkier.carveAngle) * 0.1;
       trackState.points.push({
         x: liveSkier.x,
-        y: liveSkier.y + 0.045,
+        y: liveSkier.y + 0.032,
         z: liveSkier.z,
         nx: rightX,
         nz: rightZ,
+        hw,
       });
       if (trackState.points.length > TRACK_MAX_SEGS + 1) {
         trackState.points.shift();
       }
-      const hw = liveSkier.isBraking ? 0.42 : 0.19;
-      for (let i = 0; i < trackState.points.length; i++) {
+      const len = trackState.points.length;
+      const denom = Math.max(1, len - 1);
+      for (let i = 0; i < len; i++) {
         const p = trackState.points[i];
         const idx = i * 6;
-        trackState.positions[idx] = p.x - p.nx * hw;
+        trackState.positions[idx] = p.x - p.nx * p.hw;
         trackState.positions[idx + 1] = p.y;
-        trackState.positions[idx + 2] = p.z - p.nz * hw;
-        trackState.positions[idx + 3] = p.x + p.nx * hw;
+        trackState.positions[idx + 2] = p.z - p.nz * p.hw;
+        trackState.positions[idx + 3] = p.x + p.nx * p.hw;
         trackState.positions[idx + 4] = p.y;
-        trackState.positions[idx + 5] = p.z + p.nz * hw;
+        trackState.positions[idx + 5] = p.z + p.nz * p.hw;
+
+        const uvIdx = i * 4;
+        const ageV = i / denom;
+        trackState.uvs[uvIdx] = 0;
+        trackState.uvs[uvIdx + 1] = ageV;
+        trackState.uvs[uvIdx + 2] = 1;
+        trackState.uvs[uvIdx + 3] = ageV;
       }
-      const segs = Math.max(0, trackState.points.length - 1);
+      const segs = Math.max(0, len - 1);
       trackState.geo.setDrawRange(0, segs * 6);
       (trackState.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      (trackState.geo.attributes.uv as THREE.BufferAttribute).needsUpdate = true;
     }
 
     // --- Update Backlit Golden-Pink Powder Rooster Tail Spray ---
     if (sprayRef.current) {
-      const mat = sprayRef.current.material as THREE.PointsMaterial;
       if (lighting.isSunsetMode) {
         _tmpSprayCol.copy(_sunlitSpray).lerp(_valleySpray, liveSkier.valleyShade * 0.82);
+      } else if (lighting.id === 'aurora') {
+        _tmpSprayCol.copy(_nightSpray);
       } else {
         _tmpSprayCol.copy(_daySpray);
       }
-      mat.color.copy(_tmpSprayCol);
+      sprayMat.uniforms.uColor.value.copy(_tmpSprayCol);
+      sprayMat.uniforms.uPointScale.value = state.gl.getDrawingBufferSize(_viewport).y * 0.5;
 
       const emitIntensity =
         isPlaying && !liveSkier.isAirborne
-          ? (liveSkier.isBraking ? 5 : Math.abs(liveSkier.carveAngle) > 0.25 ? 4 : 2)
+          ? (liveSkier.isBraking ? 6 : Math.abs(liveSkier.carveAngle) > 0.25 ? 4 : 2)
           : 0;
 
       for (let e = 0; e < emitIntensity; e++) {
         const idx = sprayState.cursor % SPRAY_COUNT;
         sprayState.cursor++;
         const i3 = idx * 3;
-        const spread = (Math.random() - 0.5) * 0.55;
+        const spread = (Math.random() - 0.5) * 0.58;
         sprayState.pos[i3] = liveSkier.x + spread;
-        sprayState.pos[i3 + 1] = liveSkier.y + 0.12 + Math.random() * 0.14;
-        sprayState.pos[i3 + 2] = liveSkier.z + 0.55 + Math.random() * 0.4;
+        sprayState.pos[i3 + 1] = liveSkier.y + 0.1 + Math.random() * 0.14;
+        sprayState.pos[i3 + 2] = liveSkier.z + 0.52 + Math.random() * 0.42;
 
-        const sideKick = -liveSkier.carveAngle * (2.6 + Math.random() * 2.2) + (Math.random() - 0.5) * 1.4;
+        const sideKick = -liveSkier.carveAngle * (2.8 + Math.random() * 2.4) + (Math.random() - 0.5) * 1.4;
         sprayState.vel[i3] = sideKick;
-        sprayState.vel[i3 + 1] = 1.4 + Math.random() * (liveSkier.isBraking ? 2.4 : 1.5);
-        sprayState.vel[i3 + 2] = 3.2 + Math.random() * 2.8;
-        sprayState.maxLife[idx] = 0.5 + Math.random() * 0.42;
+        sprayState.vel[i3 + 1] = 1.35 + Math.random() * (liveSkier.isBraking ? 2.5 : 1.5);
+        sprayState.vel[i3 + 2] = 3.0 + Math.random() * 2.8;
+        sprayState.maxLife[idx] = 0.52 + Math.random() * 0.44;
         sprayState.life[idx] = sprayState.maxLife[idx];
+        sprayState.ages[idx] = 0;
+        sprayState.sizes[idx] = (liveSkier.isBraking ? 1.15 : 0.88) + Math.random() * 0.65;
       }
 
       for (let i = 0; i < SPRAY_COUNT; i++) {
@@ -462,10 +623,15 @@ export function AlpineSkier() {
           sprayState.vel[i3 + 1] -= 4.2 * dt;
           if (sprayState.life[i] <= 0) {
             sprayState.pos[i3 + 1] = -9999;
+            sprayState.ages[i] = -1;
+          } else {
+            sprayState.ages[i] = 1 - sprayState.life[i] / sprayState.maxLife[i];
           }
         }
       }
       (sprayState.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      (sprayState.geo.attributes.aAge as THREE.BufferAttribute).needsUpdate = true;
+      (sprayState.geo.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
     }
   });
 
@@ -476,23 +642,11 @@ export function AlpineSkier() {
         <SkierCharacter />
       </group>
 
-      {/* Carved Snowboard Groove Ribbon */}
-      <mesh ref={trackMeshRef} geometry={trackState.geo} frustumCulled={false}>
-        <meshBasicMaterial color="#6e7fa8" transparent opacity={0.28} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
+      {/* Carved Snowboard Groove Ribbon (Soft-Edged Recessed Groove + Snow Rim) */}
+      <mesh ref={trackMeshRef} geometry={trackState.geo} material={trackMat} frustumCulled={false} />
 
       {/* Backlit Golden-Pink Powder Snow Rooster Tail */}
-      <points ref={sprayRef} geometry={sprayState.geo} frustumCulled={false}>
-        <pointsMaterial
-          map={puffTex}
-          color="#ffcca8"
-          size={1.45}
-          transparent
-          opacity={0.72}
-          depthWrite={false}
-          sizeAttenuation
-        />
-      </points>
+      <points ref={sprayRef} geometry={sprayState.geo} material={sprayMat} frustumCulled={false} />
     </group>
   );
 }

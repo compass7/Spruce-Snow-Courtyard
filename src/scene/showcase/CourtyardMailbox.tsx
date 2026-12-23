@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { transitionRuntime } from '../../store/useAppModeStore';
+import { requestShadowUpdate } from '../../store/useWorldStore';
 import { soundManager } from '../../audio/SoundManager';
 import { fenceZ, getCourtyardHeight } from './courtyardHeight';
 import { Timber } from './gazeboGeometry';
@@ -256,7 +257,13 @@ export function CourtyardMailbox({ cedar, snow, metal }: CourtyardMailboxProps) 
   useFrame((_, dt) => {
     if (transitionRuntime.activeScene !== 'showcase') return;
     const target = open ? 1 : 0;
-    anim.current += THREE.MathUtils.clamp(target - anim.current, -dt * 3.5, dt * 3.5);
+    const diff = target - anim.current;
+    if (Math.abs(diff) > 0.0005) {
+      anim.current += THREE.MathUtils.clamp(diff, -dt * 3.5, dt * 3.5);
+      requestShadowUpdate(2);
+    } else {
+      anim.current = target;
+    }
     const s = THREE.MathUtils.smoothstep(anim.current, 0, 1);
     if (doorRef.current) doorRef.current.rotation.x = s * 0.95;
     if (flagRef.current) flagRef.current.rotation.x = (1 - s) * -Math.PI * 0.46;

@@ -113,8 +113,11 @@ export function getTerrainHeight(x: number, z: number): number {
   const pisteCup = Math.pow(inPisteT, 2.2) * 0.55;
   const bankTilt = (dx / halfW) * curveSign * 0.45 * (1 - smoothstep(0.85, 1.15, inPisteT));
 
-  // Soft snow-bank shoulder right under the orange B-netting edge
+  // Soft snow-bank shoulder & groomer-pushed berm hugging the orange B-netting edge
   const edgeOffset = Math.max(0, absDx - halfW);
+  const bermDist = (absDx - (halfW + 0.55)) / 1.95;
+  const bermWave = 0.78 + 0.22 * Math.sin(z * 0.075 + Math.sign(dx) * 1.4);
+  const snowBerm = Math.exp(-bermDist * bermDist) * 0.34 * bermWave;
 
   // Act 1 & 2 (0..1150m): open sunlit summit slopes gently rolling away on both sides
   // Act 3 & 4 (1150..2400m): dramatic sweeping Altay canyon mountain walls rising up on left & right!
@@ -132,14 +135,14 @@ export function getTerrainHeight(x: number, z: number): number {
     Math.pow(Math.min(1, edgeOffset / 75), 1.35) *
     (dx > 0 ? -16.0 : -9.0);
 
-  // Natural rolling Altay hillside undulations outside the groomed piste
+  // Natural wind-sculpted alpine snowdrift undulations outside the groomed piste
   const hillNoise =
-    smoothstep(0, 14, edgeOffset) *
-    (Math.sin(x * 0.042 + z * 0.031) * 3.8 +
-      Math.cos(x * 0.088 - z * 0.065) * 1.65 +
-      Math.sin((x + z) * 0.14) * 0.6);
+    smoothstep(0, 12, edgeOffset) *
+    (Math.sin(x * 0.042 + z * 0.031) * 3.6 +
+      Math.cos(x * 0.088 - z * 0.065) * 1.55 +
+      Math.sin((x - z * 0.6) * 0.16) * 0.52);
 
-  return spineY + pisteCup + bankTilt + wallRise + summitDrop + hillNoise;
+  return spineY + pisteCup + bankTilt + snowBerm + wallRise + summitDrop + hillNoise;
 }
 
 /** Computes smooth surface normal at (x, z) via finite differences */

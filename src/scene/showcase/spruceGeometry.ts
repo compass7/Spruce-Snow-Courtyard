@@ -19,7 +19,7 @@ export function getVolumetricBoughGeometry(): THREE.BufferGeometry {
     widthScale: number,
     droop: number,
   ) => {
-    const geo = new THREE.PlaneGeometry(0.98 * widthScale, 1.12, 5, 7);
+    const geo = new THREE.PlaneGeometry(0.98 * widthScale, 1.12, 2, 3);
     geo.translate(0, 0.56, 0);
     geo.rotateX(Math.PI / 2 + pitchOffset);
 
@@ -69,7 +69,8 @@ export function getDrapedSnowMantleGeometry(): THREE.BufferGeometry {
   if (cachedSnowMantleGeo) return cachedSnowMantleGeo;
 
   // Sculpted subdivided blanket mesh curved along the branch axis (+Z)
-  const geo = new THREE.BoxGeometry(0.68, 0.18, 0.84, 14, 5, 16);
+  // 6x2x7 preserves smooth organic pillow normals while cutting triangle count ~9.6x.
+  const geo = new THREE.BoxGeometry(0.68, 0.18, 0.84, 6, 2, 7);
   // Position so blanket rests across the outer 75% of the branch (z: 0.20 -> 1.04)
   geo.translate(0, 0.09, 0.62);
 

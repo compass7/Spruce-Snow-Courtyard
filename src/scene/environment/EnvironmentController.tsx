@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { sampleDayNightInto } from '../../config/dayNight';
-import { envRuntime, useWorldStore } from '../../store/useWorldStore';
+import { sampleDayNightInto, shouldLightsBeOn } from '../../config/dayNight';
+import { envRuntime, requestShadowUpdate, useWorldStore } from '../../store/useWorldStore';
 import { transitionRuntime } from '../../store/useAppModeStore';
 import { damp } from '../../utils/math';
 
@@ -13,6 +13,7 @@ import { damp } from '../../utils/math';
 export function EnvironmentController() {
   const { scene, gl } = useThree();
   const timeSyncAccum = useRef(0);
+  const lastAutoLitRef = useRef<boolean | null>(null);
   const showcaseFogRef = useRef<THREE.FogExp2>(new THREE.FogExp2('#143578', 0.0115));
 
   useFrame((_, rawDt) => {
@@ -52,9 +53,31 @@ export function EnvironmentController() {
     envRuntime.effectiveTime =
       (((envRuntime.effectiveTime + diff * (1 - Math.exp(-6.5 * dt))) % 24) + 24) % 24;
 
+    // Auto-switch courtyard, snowman lantern & Christmas tree lights across dawn/dusk when autoTime is active
+    if (world.autoTime) {
+      const wantLit = shouldLightsBeOn(envRuntime.effectiveTime);
+      if (lastAutoLitRef.current === null || lastAutoLitRef.current !== wantLit) {
+        lastAutoLitRef.current = wantLit;
+        if (
+          world.cabinLit !== wantLit ||
+          world.snowmanLanternLit !== wantLit ||
+          world.treeLit !== wantLit
+        ) {
+          world.setDayNightLights(wantLit);
+        }
+      }
+    } else if (lastAutoLitRef.current !== null) {
+      lastAutoLitRef.current = null;
+    }
+
+    if (world.autoTime || Math.abs(diff) > 0.002) {
+      requestShadowUpdate(2);
+    }
+
     // Decay Christmas tree click shake animation
     if (envRuntime.treeShakeTimer > 0) {
       envRuntime.treeShakeTimer = Math.max(0, envRuntime.treeShakeTimer - dt * 1.35);
+      requestShadowUpdate(2);
     }
 
     // Always deep winter snow coverage in the Snow Village Courtyard

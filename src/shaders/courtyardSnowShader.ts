@@ -98,13 +98,18 @@ const terrainDetail = /* glsl */ `
 const powderDetail = /* glsl */ `
   vec3 N = normalize(vSnowWorldNorm);
   vec3 P = vSnowWorldPos;
-  float detail = 1. - .68 * smoothstep(6., 30., length(vViewPosition));
+  float viewDist = length(vViewPosition);
+  float detail = 1. - .68 * smoothstep(6., 30., viewDist);
+  float nearDetail = 1. - smoothstep(20., 30., viewDist);
   vec2 sweep = vec2(P.x - .46 * P.z, P.z + .38 * P.x - .52 * P.y);
   float shelter = snowNoise(sweep * vec2(.88,.53));
   sweep.x += .115 * (shelter - .5);
   vec4 wisps = texture2D(uFuzz, sweep * vec2(.67,.195));
   float drift = texture2D(uPowder, sweep * vec2(.22,.13)).r;
-  vec4 grains = texture2D(uFuzz, vec2(P.x + .52 * P.y, P.z - .71 * P.y) * 1.31);
+  // Skip high-frequency grain fetch beyond 30m where pixels are sub-texel anyway.
+  vec4 grains = nearDetail > 0.001
+    ? texture2D(uFuzz, vec2(P.x + .52 * P.y, P.z - .71 * P.y) * 1.31)
+    : vec4(0.5);
 
   #ifdef SNOW_TERRAIN
     // Wind scours the tops, leaving small pockets of loose snow in folds.
@@ -122,23 +127,27 @@ const powderDetail = /* glsl */ `
   vec4 tufts = texture2D(uFuzz, P.xz * .53);
   vec3 slope = vec3(tufts.r - .5, 0., tufts.g - .5);
   #ifndef SNOW_TERRAIN
-    vec3 w = N * N;
-    w *= w;
-    w /= max(.001, w.x + w.y + w.z);
-    vec4 front = texture2D(uFuzz, P.xy * vec2(.59,.47));
-    vec4 side = texture2D(uFuzz, P.zy * vec2(.59,.47));
-    slope *= w.y;
-    slope.xy += (front.rg - .5) * w.z;
-    slope.zy += (side.rg - .5) * w.x;
-    tufts = tufts * w.y + front * w.z + side * w.x;
+    if (nearDetail > 0.001) {
+      vec3 w = N * N;
+      w *= w;
+      w /= max(.001, w.x + w.y + w.z);
+      vec4 front = texture2D(uFuzz, P.xy * vec2(.59,.47));
+      vec4 side = texture2D(uFuzz, P.zy * vec2(.59,.47));
+      vec3 triSlope = slope * w.y;
+      triSlope.xy += (front.rg - .5) * w.z;
+      triSlope.zy += (side.rg - .5) * w.x;
+      vec4 triTufts = tufts * w.y + front * w.z + side * w.x;
+      slope = mix(slope, triSlope, nearDetail);
+      tufts = mix(tufts, triTufts, nearDetail);
+    }
   #endif
 
   float veil = (wisps.b - .5) * (.108 + .125 * shelter) * (1. - loose);
   float grain = (tufts.b - .5) * (.052 + .49 * loose)
-              + (grains.b - .5) * (.106 + .125 * loose) + (grains.a - .5) * .068;
+              + ((grains.b - .5) * (.106 + .125 * loose) + (grains.a - .5) * .068) * nearDetail;
   slope *= .089 + .36 * loose;
   slope += vec3(1., 0., -.46) * (wisps.r - .5) * .124 * (1. - loose);
-  slope = (slope + vec3(grains.r - .5, 0., grains.g - .5) * .09) * detail;
+  slope = (slope + vec3(grains.r - .5, 0., grains.g - .5) * (.09 * nearDetail)) * detail;
   float up = smoothstep(-.36, .90, N.y);
   vec3 shade = mix(vec3(.70,.77,.90), uShadowBlue, uNightFactor * .34);
   vec3 snowTone = mix(shade, uSnowHighlight, .17 + .83 * up);

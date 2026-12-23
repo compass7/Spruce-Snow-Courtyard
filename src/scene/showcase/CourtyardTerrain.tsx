@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCourtyardSnowMaterial, updateSnowLight } from '../../shaders/courtyardSnowShader';
 import { useWorldStore } from '../../store/useWorldStore';
 import { transitionRuntime } from '../../store/useAppModeStore';
@@ -21,7 +22,7 @@ function axis(start: number, bands: [number, number][]) {
 // Subdivide the grid through the drift, keeping the original samples elsewhere.
 function refineDrift(coords: number[], center: number, low: boolean) {
   const result = [coords[0]];
-  const step = (low ? 0.08 : 0.044) * snowmanScale;
+  const step = (low ? 0.095 : 0.068) * snowmanScale;
   for (let i = 1; i < coords.length; i++) {
     const a = coords[i - 1], b = coords[i];
     if (Math.abs((a + b) / 2 - center) < 1.3 * snowmanScale) {
@@ -34,8 +35,16 @@ function refineDrift(coords: number[], center: number, low: boolean) {
 }
 
 function makeTerrain(low: boolean) {
-  const xs = refineDrift(axis(-120, [[-26, 26], [-6, 46], [6, low ? 80 : 152], [23, 56], [120, 26]]), snowmanBase.x, low);
-  const zs = refineDrift(axis(-120, [[-37, 24], [-6, 63], [13, low ? 92 : 204], [25, 19], [120, 22]]), snowmanBase.z, low);
+  const xs = refineDrift(
+    axis(-120, [[-26, 16], [-6, 32], [6, low ? 68 : 108], [23, 38], [120, 16]]),
+    snowmanBase.x,
+    low,
+  );
+  const zs = refineDrift(
+    axis(-120, [[-37, 16], [-6, 44], [13, low ? 78 : 140], [25, 16], [120, 14]]),
+    snowmanBase.z,
+    low,
+  );
   const geo = new THREE.PlaneGeometry(240, 240, xs.length - 1, zs.length - 1);
   const pos = geo.attributes.position;
   const surface = geo.attributes.uv;
@@ -51,22 +60,65 @@ function makeTerrain(low: boolean) {
   }
   // Estimate sky occlusion from changes in slope at two scales. Only
   // valleys trap light, so an uninterrupted plane retains its full value.
-  function hollow(k: number, offset: number, axis: number[], i: number, n: number) {
+  function hollow(k: number, offset: number, axisCoords: number[], i: number, n: number) {
     const y = pos.getY(k);
-    const a = (pos.getY(k - offset) - y) / (axis[i] - axis[i - n]);
-    const b = (pos.getY(k + offset) - y) / (axis[i + n] - axis[i]);
+    const a = (pos.getY(k - offset) - y) / (axisCoords[i] - axisCoords[i - n]);
+    const b = (pos.getY(k + offset) - y) / (axisCoords[i + n] - axisCoords[i]);
     return Math.max(0, Math.atan(a) + Math.atan(b));
   }
-  for (let j = 6; j < zs.length - 6; j++) {
-    for (let i = 6; i < stride - 6; i++) {
+  for (let j = 5; j < zs.length - 5; j++) {
+    for (let i = 5; i < stride - 5; i++) {
       const k = i + j * stride;
       const small = hollow(k, 2, xs, i, 2) + hollow(k, 2 * stride, zs, j, 2);
-      const wide = hollow(k, 6, xs, i, 6) + hollow(k, 6 * stride, zs, j, 6);
+      const wide = hollow(k, 5, xs, i, 5) + hollow(k, 5 * stride, zs, j, 5);
       surface.setY(k, Math.max(0.61, 1 - 0.12 * small - 0.17 * wide));
     }
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+function buildWinterTwigsGeometry() {
+  const rng = createSeededRandom(33019);
+  const coords: [number, number][] = [
+    [1.68, 7.6],
+    [2.05, 6.9],
+    [1.82, 6.2],
+    [-2.1, 7.2],
+    [-3.5, 5.1],
+    [2.85, 4.0],
+    [-5.6, 8.1],
+    [5.4, 8.6],
+  ];
+  const parts: THREE.BufferGeometry[] = [];
+  const mat4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const pos = new THREE.Vector3();
+  const scl = new THREE.Vector3(1, 1, 1);
+
+  for (const [originalX, z] of coords) {
+    const x = originalX + Math.sign(originalX) * pathExtraWidth(z);
+    const y = getCourtyardHeight(x, z) - 0.04;
+    const count = 4 + Math.floor(rng() * 4);
+    for (let i = 0; i < count; i++) {
+      const rotX = (rng() - 0.5) * 0.48;
+      const rotZ = (rng() - 0.5) * 0.48;
+      const rotY = rng() * Math.PI * 2;
+      const h = 0.22 + rng() * 0.32;
+      const cyl = new THREE.CylinderGeometry(0.007, 0.015, h, 5);
+      euler.set(rotX, rotY, rotZ);
+      quat.setFromEuler(euler);
+      pos.set(x, y + h * 0.45, z);
+      mat4.compose(pos, quat, scl);
+      cyl.applyMatrix4(mat4);
+      parts.push(cyl);
+    }
+  }
+
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
+  return merged;
 }
 
 export function CourtyardTerrain() {
@@ -75,33 +127,10 @@ export function CourtyardTerrain() {
     () => createCourtyardSnowMaterial('terrain'), [],
   );
   const terrainGeo = useMemo(() => makeTerrain(low), [low]);
-  useEffect(() => () => terrainGeo.dispose(), [terrainGeo]);
+  const twigsGeo = useMemo(buildWinterTwigsGeometry, []);
 
-  // Delicate dry winter meadow twigs poking out of the right/left snowbanks (matches Concept 01!)
-  const winterTwigs = useMemo(() => {
-    const rng = createSeededRandom(33019);
-    const coords: [number, number][] = [
-      [1.68, 7.6],
-      [2.05, 6.9],
-      [1.82, 6.2],
-      [-2.1, 7.2],
-      [-3.5, 5.1],
-      [2.85, 4.0],
-      [-5.6, 8.1],
-      [5.4, 8.6],
-    ];
-    return coords.map(([originalX, z]) => {
-      const x = originalX + Math.sign(originalX) * pathExtraWidth(z);
-      const y = getCourtyardHeight(x, z);
-      const stalks = Array.from({ length: 4 + Math.floor(rng() * 4) }, () => ({
-        rotX: (rng() - 0.5) * 0.48,
-        rotZ: (rng() - 0.5) * 0.48,
-        rotY: rng() * Math.PI * 2,
-        h: 0.22 + rng() * 0.32,
-      }));
-      return { pos: [x, y - 0.04, z] as [number, number, number], stalks };
-    });
-  }, []);
+  useEffect(() => () => terrainGeo.dispose(), [terrainGeo]);
+  useEffect(() => () => twigsGeo.dispose(), [twigsGeo]);
 
   useFrame((state) => {
     if (transitionRuntime.activeScene !== 'showcase') return;
@@ -111,23 +140,10 @@ export function CourtyardTerrain() {
   return (
     <group>
       <mesh geometry={terrainGeo} material={snowMat} receiveShadow />
-
-      <group>
-        {winterTwigs.map((cluster, ci) => (
-          <group key={ci} position={cluster.pos}>
-            {cluster.stalks.map((st, si) => (
-              <mesh
-                key={si}
-                position={[0, st.h * 0.45, 0]}
-                rotation={[st.rotX, st.rotY, st.rotZ]}
-              >
-                <cylinderGeometry args={[0.007, 0.015, st.h, 5]} />
-                <meshStandardMaterial color="#4e3c2e" roughness={0.95} />
-              </mesh>
-            ))}
-          </group>
-        ))}
-      </group>
+      {/* Single merged draw call for all snowbank winter meadow twigs */}
+      <mesh geometry={twigsGeo}>
+        <meshStandardMaterial color="#4e3c2e" roughness={0.95} />
+      </mesh>
     </group>
   );
 }
