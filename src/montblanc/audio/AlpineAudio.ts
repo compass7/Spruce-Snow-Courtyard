@@ -2,7 +2,6 @@
  * Procedural Web Audio Healing Sunset Snowboard Soundscape:
  * - Soft rushing mountain sunset wind responding to board speed & airtime
  * - Silky snowboard powder carving & sideways braking hiss
- * - Gentle healing ambient synth-pad chord progression ("一首歌的时间"!)
  * - Crisp crystalline overtake, mist-crossing, jump & milestone chimes
  */
 class AlpineAudioEngine {
@@ -11,11 +10,11 @@ class AlpineAudioEngine {
   private windFilter: BiquadFilterNode | null = null;
   private carveGain: GainNode | null = null;
   private carveFilter: BiquadFilterNode | null = null;
-  private musicGain: GainNode | null = null;
-  private musicTimer: number | null = null;
-  private chordStep = 0;
   private initialized = false;
-  private musicPlaying = false;
+
+  get context() {
+    return this.ctx;
+  }
 
   unlock() {
     if (this.initialized) {
@@ -85,69 +84,13 @@ class AlpineAudioEngine {
       carveGain.connect(ctx.destination);
       carveSrc.start();
 
-      // Master bus for healing lo-fi sunset ambient chords
-      const musicGain = ctx.createGain();
-      musicGain.gain.value = 0.0;
-      musicGain.connect(ctx.destination);
-
       this.windFilter = windFilter;
       this.windGain = windGain;
       this.carveFilter = carveFilter;
       this.carveGain = carveGain;
-      this.musicGain = musicGain;
       this.initialized = true;
     } catch {
       // AudioContext unavailable
-    }
-  }
-
-  private scheduleHealingChord() {
-    if (!this.ctx || !this.musicGain) return;
-    const ctx = this.ctx;
-    const now = ctx.currentTime;
-
-    // Warm healing sunset maj9 chord progression (Fmaj9 -> G6 -> Em7 -> Am9)
-    const chords = [
-      [174.61, 220.0, 261.63, 329.63, 392.0],
-      [196.0, 246.94, 293.66, 329.63, 440.0],
-      [164.81, 196.0, 246.94, 293.66, 392.0],
-      [220.0, 261.63, 329.63, 392.0, 493.88],
-    ];
-    const notes = chords[this.chordStep % chords.length];
-    this.chordStep++;
-
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      osc.type = idx === 0 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(950, now);
-
-      const peak = idx === 0 ? 0.09 : 0.042;
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(peak, now + 0.85);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
-
-      osc.connect(filter);
-      filter.connect(g);
-      g.connect(this.musicGain!);
-      osc.start(now + idx * 0.06);
-      osc.stop(now + 3.85);
-    });
-  }
-
-  private setMusicRunning(shouldRun: boolean) {
-    if (shouldRun === this.musicPlaying) return;
-    this.musicPlaying = shouldRun;
-    if (shouldRun) {
-      this.scheduleHealingChord();
-      this.musicTimer = window.setInterval(() => this.scheduleHealingChord(), 3400);
-    } else if (this.musicTimer !== null) {
-      window.clearInterval(this.musicTimer);
-      this.musicTimer = null;
     }
   }
 
@@ -157,7 +100,6 @@ class AlpineAudioEngine {
     isAirborne: boolean,
     isBraking: boolean,
     enabled: boolean,
-    musicEnabled = false,
     accelBoost = 0,
   ) {
     if (
@@ -166,8 +108,7 @@ class AlpineAudioEngine {
       !this.windGain ||
       !this.windFilter ||
       !this.carveGain ||
-      !this.carveFilter ||
-      !this.musicGain
+      !this.carveFilter
     ) {
       return;
     }
@@ -176,8 +117,6 @@ class AlpineAudioEngine {
     if (!enabled) {
       this.windGain.gain.setTargetAtTime(0, now, 0.12);
       this.carveGain.gain.setTargetAtTime(0, now, 0.12);
-      this.musicGain.gain.setTargetAtTime(0, now, 0.2);
-      this.setMusicRunning(false);
       return;
     }
 
@@ -197,10 +136,6 @@ class AlpineAudioEngine {
       now,
       0.08,
     );
-
-    const playMusic = enabled && musicEnabled && speedMs > 1.0;
-    this.musicGain.gain.setTargetAtTime(playMusic ? 0.55 : 0.0, now, 0.35);
-    this.setMusicRunning(playMusic);
   }
 
   playJump() {

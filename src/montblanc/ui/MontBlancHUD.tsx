@@ -1,14 +1,17 @@
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
+  ArrowDownToLine,
   ArrowLeft,
+  ArrowUpFromLine,
   Camera,
+  ChevronsLeft,
+  ChevronsRight,
   Eye,
   EyeOff,
   Flame,
   Gift,
   Magnet,
-  Music,
   Pause,
   Play,
   RotateCcw,
@@ -23,17 +26,28 @@ import {
 } from 'lucide-react';
 import {
   COURSE_LENGTH,
+  gearLabels,
   getSkiCharacter,
   LIGHTING_PRESETS,
   LightingPreset,
   MONT_BLANC_LANDMARKS,
   SKI_CHARACTERS,
 } from '../types';
-import { liveInput, useMontBlancStore } from '../store';
+import { activeEquipment, liveInput, useMontBlancStore } from '../store';
+import { SkiMusicControl } from './SkiMusicControl';
 import { alpineAudio } from '../audio/AlpineAudio';
 import { useAppModeStore } from '../../store/useAppModeStore';
 import { useWorldStore } from '../../store/useWorldStore';
 import { soundManager } from '../../audio/SoundManager';
+import ridersPhoto from '../assets/riders.jpg';
+
+// The same cast photograph supplies all four portraits. Keep framing tied to the look, not grid order.
+const portraitPosition = {
+  cat: '9.3% 15%',
+  comet: '35% 12%',
+  pine: '60.6% 10%',
+  race: '86.4% 7%',
+};
 
 const CAMERA_LABELS = {
   cinematic: '全景跟拍',
@@ -332,6 +346,7 @@ const FinishSummaryCard = memo(function FinishSummaryCard({
   const elapsedSec = useMontBlancStore((s) => s.elapsedSec);
   const selectedCharacterId = useMontBlancStore((s) => s.selectedCharacterId);
   const character = getSkiCharacter(selectedCharacterId);
+  const { gear } = useMontBlancStore(activeEquipment);
 
   const finishRank =
     collisions === 0 && score >= 9500
@@ -402,7 +417,7 @@ const FinishSummaryCard = memo(function FinishSummaryCard({
         </div>
       </div>
       <div className="ski-finish-meta mt-2.5 text-xs text-rose-100/75">
-        {character.name}（{character.boardLabel}） · 用时 {formatTime(elapsedSec)} · 历史最高分 {highScore.toLocaleString()}
+        {character.name}（{gearLabels[gear]}） · 用时 {formatTime(elapsedSec)} · 历史最高分 {highScore.toLocaleString()}
       </div>
       <div className="ski-finish-actions mt-4 sm:mt-5 flex items-center justify-center gap-2.5 flex-wrap">
         <button
@@ -434,6 +449,68 @@ const FinishSummaryCard = memo(function FinishSummaryCard({
  * Lightweight, serene, rose-gold & twilight-lavender frosted glass aesthetic
  * keeping the golden sunset sun & rosy snow piste completely unobstructed!
  */
+const touchIcons = {
+  left: ChevronsLeft,
+  right: ChevronsRight,
+  brake: ArrowDownToLine,
+  jumpHeld: ArrowUpFromLine,
+};
+
+function SkiTouchButton({ action, label }: { action: keyof typeof touchIcons; label: string }) {
+  const Icon = touchIcons[action];
+  const pointer = useRef<number | null>(null);
+  const [pressed, setPressed] = useState(false);
+
+  function press(event: PointerEvent<HTMLButtonElement>) {
+    if (pointer.current !== null || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointer.current = event.pointerId;
+    if (action === 'jumpHeld') liveInput.jumpQueued = true;
+    liveInput[action] = true;
+    setPressed(true);
+  }
+
+  function release(event: PointerEvent<HTMLButtonElement>) {
+    if (pointer.current !== event.pointerId) return;
+    pointer.current = null;
+    liveInput[action] = false;
+    setPressed(false);
+  }
+
+  // Pausing or switching apps can remove a held control before pointerup arrives.
+  useEffect(() => {
+    const reset = () => {
+      if (pointer.current === null) return;
+      pointer.current = null;
+      liveInput[action] = false;
+      if (action === 'jumpHeld') liveInput.jumpQueued = false;
+      setPressed(false);
+    };
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('blur', reset);
+      reset();
+    };
+  }, [action]);
+
+  return (
+    <button
+      type="button"
+      className="ski-touch-button"
+      data-action={action}
+      data-pressed={pressed}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <Icon aria-hidden="true" strokeWidth={2.6} />
+      {label}
+    </button>
+  );
+}
+
 export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNode }) {
   const [finishCardHidden, setFinishCardHidden] = useState(false);
   const [finishSummaryReady, setFinishSummaryReady] = useState(false);
@@ -442,8 +519,10 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
   const cameraMode = useMontBlancStore((s) => s.cameraMode);
   const lighting = useMontBlancStore((s) => s.lighting);
   const selectedCharacterId = useMontBlancStore((s) => s.selectedCharacterId);
+  const { gear } = useMontBlancStore(activeEquipment);
+  const isSnowboard = gear === 'snowboard';
+  const setGear = useMontBlancStore((s) => s.setGear);
   const soundEnabled = useMontBlancStore((s) => s.soundEnabled);
-  const musicEnabled = useMontBlancStore((s) => s.musicEnabled);
   const aerialFocusZ = useMontBlancStore((s) => s.aerialFocusZ);
   const hitFlashId = useMontBlancStore((s) => s.hitFlashId);
   const activeBanner = useMontBlancStore((s) => s.activeBanner);
@@ -460,7 +539,6 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
   const setSelectedCharacter = useMontBlancStore((s) => s.setSelectedCharacter);
   const cycleLighting = useMontBlancStore((s) => s.cycleLighting);
   const toggleSound = useMontBlancStore((s) => s.toggleSound);
-  const toggleMusic = useMontBlancStore((s) => s.toggleMusic);
   const clearBanner = useMontBlancStore((s) => s.clearBanner);
   const clearTrickToast = useMontBlancStore((s) => s.clearTrickToast);
 
@@ -634,7 +712,7 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
                 switchToShowcase();
               }}
               disabled={isTransitioning}
-              className="rounded-full bg-[#1a1830]/65 backdrop-blur-md border border-rose-200/25 px-3.5 py-2 text-xs font-medium text-rose-50 hover:bg-[#2a2448]/80 transition flex items-center gap-1.5 shadow-lg"
+              className="rounded-full whitespace-nowrap bg-[#1a1830]/65 backdrop-blur-md border border-rose-200/25 px-3.5 py-2 text-xs font-medium text-rose-50 hover:bg-[#2a2448]/80 transition flex items-center gap-1.5 shadow-lg"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-amber-200" />
               <span>返回云杉雪院</span>
@@ -648,7 +726,7 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
         </div>
 
         {/* Right: Camera, Sunset Lighting, Aerial Map, Music & Audio Pills */}
-        <div className="ski-actions pointer-events-auto flex flex-wrap justify-end items-center gap-1.5">
+        <div className="ski-actions relative pointer-events-auto flex flex-wrap justify-end items-center gap-1.5">
           <button
             onClick={cycleCameraMode}
             className="rounded-full bg-[#1a1830]/75 border border-white/15 px-3 py-1.5 text-xs text-white/90 hover:bg-white/15 transition flex items-center gap-1.5"
@@ -680,25 +758,12 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
             <span>路线俯瞰</span>
           </button>
 
-          <button
-            onClick={() => {
-              alpineAudio.unlock();
-              toggleMusic();
-            }}
-            className={`rounded-full border p-2 transition ${
-              musicEnabled
-                ? 'bg-amber-400/25 border-amber-300/45 text-amber-200'
-                : 'bg-[#1a1830]/75 border-white/15 text-white/60 hover:bg-white/15'
-            }`}
-            title={musicEnabled ? '关闭治愈氛围旋律' : '开启治愈氛围旋律'}
-          >
-            <Music className="w-3.5 h-3.5" />
-          </button>
+          <SkiMusicControl />
 
           <button
             onClick={handleToggleSound}
             className="rounded-full bg-[#1a1830]/75 border border-white/15 p-2 text-white/85 hover:bg-white/15 transition"
-            title={soundEnabled ? '静音' : '开启音效'}
+            title={soundEnabled ? '静音' : '开启声音'}
           >
             {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
@@ -791,11 +856,11 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
                 <span className={`font-medium transition-colors duration-300 ${introTheme.sectionLabel}`}>
                   选择滑雪角色
                 </span>
-                <span className={`text-[10px] transition-colors duration-300 ${introTheme.sectionSub}`}>
+                <span className={`font-medium transition-colors duration-300 ${introTheme.sectionSub}`}>
                   {selectedCharacter.name} · {selectedCharacter.tagline}
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 {SKI_CHARACTERS.map((char) => {
                   const active = char.id === selectedCharacterId;
                   return (
@@ -806,31 +871,31 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
                         soundManager.playClick();
                         setSelectedCharacter(char.id);
                       }}
-                      className={`ski-char-btn rounded-xl border px-2 py-1.5 text-left transition flex flex-col gap-1 ${
+                      aria-pressed={active}
+                      aria-label={`${char.name} · MBTI ${char.mbti}`}
+                      className={`ski-char-btn relative min-w-0 overflow-hidden rounded-xl border flex flex-col items-center gap-1 p-1 transition ${
                         active ? introTheme.charActive : introTheme.charInactive
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full border border-white/50 shadow-sm"
-                            style={{ backgroundColor: char.jacketColor }}
-                          />
-                          <span
-                            className="w-2 h-2 rounded-full border border-white/40 -ml-1"
-                            style={{ backgroundColor: char.pantsColor }}
-                          />
-                        </span>
+                      <span
+                        className="ski-portrait w-full block rounded-lg"
+                        aria-hidden="true"
+                        style={{
+                          backgroundImage: `url(${ridersPhoto})`,
+                          backgroundColor: char.jacketColor,
+                          backgroundPosition: portraitPosition[char.look],
+                        }}
+                      />
+                      <span className="ski-char-label flex items-center justify-center gap-1 whitespace-nowrap">
+                        <span className="text-xs font-semibold leading-tight">{char.name}</span>
                         <span
-                          className={`rounded-full border px-1.5 py-px text-[9px] leading-tight shrink-0 ${
+                          title={`MBTI · ${char.mbti}`}
+                          className={`rounded-full border px-1 py-px text-[10px] font-semibold leading-tight ${
                             active ? introTheme.charBadgeActive : introTheme.charBadgeInactive
                           }`}
                         >
-                          {char.boardLabel}
+                          {char.mbti}
                         </span>
-                      </div>
-                      <span className="text-xs font-semibold tracking-wide leading-tight truncate">
-                        {char.name}
                       </span>
                     </button>
                   );
@@ -838,7 +903,26 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
+            <div className="ski-equipment">
+              <div className="ski-options" role="group" aria-label="雪具">
+                {(['snowboard', 'skis'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={gear === value}
+                    onClick={() => setGear(value)}
+                    className={gear === value ? introTheme.pillActive : introTheme.pillInactive}
+                  >
+                    {gearLabels[value]}
+                  </button>
+                ))}
+              </div>
+              <span className={`justify-self-end text-[11px] ${introTheme.sectionSub}`}>
+                {isSnowboard ? '右脚在前 · 侧身滑行' : '双板平行 · 配备雪杖'}
+              </span>
+            </div>
+
+            <div className="ski-start-row mt-3 flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1">
                 {(['alpenglow', 'summit', 'aurora'] as LightingPreset[]).map((key) => (
                   <button
@@ -866,13 +950,13 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
             </div>
 
             <div className={`mt-2.5 text-[10px] flex flex-wrap gap-x-2.5 gap-y-0.5 transition-colors duration-300 ${introTheme.hints}`}>
-              <span>A/D 换刃·空中转体</span>
+              <span>{isSnowboard ? 'A/D 换刃' : 'A/D 转向'}·空中转体</span>
               <span className={introTheme.hintDot}>·</span>
               <span>W 冲刺</span>
               <span className={introTheme.hintDot}>·</span>
-              <span>{selectedCharacter.isSnowboard ? 'S 推坡' : 'S 刹车'}</span>
+              <span>{isSnowboard ? 'S 推坡' : 'S 刹车'}</span>
               <span className={introTheme.hintDot}>·</span>
-              <span>{selectedCharacter.isSnowboard ? 'Space 腾空/抓板' : 'Space 腾空'}</span>
+              <span>{isSnowboard ? 'Space 腾空/抓板' : 'Space 腾空'}</span>
               <span className={introTheme.hintDot}>·</span>
               <span>C 镜头</span>
             </div>
@@ -971,45 +1055,14 @@ export function MontBlancHUD({ orientationButton }: { orientationButton: ReactNo
       )}
 
       {phase === 'playing' && (
-        <div className="ski-touch pointer-events-auto hidden items-end justify-between gap-2">
-          <div className="flex gap-2">
-            <button
-              onPointerDown={() => (liveInput.left = true)}
-              onPointerUp={() => (liveInput.left = false)}
-              onPointerLeave={() => (liveInput.left = false)}
-              className="rounded-2xl bg-[#1a1830]/70 border border-white/20 px-5 py-3 text-sm font-semibold text-white active:bg-rose-400/40"
-            >
-              {selectedCharacter.isSnowboard ? '左刃' : '左转'}
-            </button>
-            <button
-              onPointerDown={() => (liveInput.right = true)}
-              onPointerUp={() => (liveInput.right = false)}
-              onPointerLeave={() => (liveInput.right = false)}
-              className="rounded-2xl bg-[#1a1830]/70 border border-white/20 px-5 py-3 text-sm font-semibold text-white active:bg-rose-400/40"
-            >
-              {selectedCharacter.isSnowboard ? '右刃' : '右转'}
-            </button>
+        <div className="ski-touch hidden justify-between" role="group" aria-label="滑行操作">
+          <div className="ski-touch-group">
+            <SkiTouchButton action="left" label={isSnowboard ? '左刃' : '左转'} />
+            <SkiTouchButton action="right" label={isSnowboard ? '右刃' : '右转'} />
           </div>
-          <div className="flex gap-2">
-            <button
-              onPointerDown={() => (liveInput.brake = true)}
-              onPointerUp={() => (liveInput.brake = false)}
-              onPointerLeave={() => (liveInput.brake = false)}
-              className="rounded-2xl bg-[#1a1830]/70 border border-white/20 px-4 py-3 text-xs text-rose-100"
-            >
-              {selectedCharacter.isSnowboard ? '推坡' : '刹车'}
-            </button>
-            <button
-              onPointerDown={() => {
-                liveInput.jumpQueued = true;
-                liveInput.jumpHeld = true;
-              }}
-              onPointerUp={() => (liveInput.jumpHeld = false)}
-              onPointerLeave={() => (liveInput.jumpHeld = false)}
-              className="rounded-2xl bg-amber-400/35 border border-amber-200/50 px-5 py-3 text-sm font-semibold text-amber-100"
-            >
-              腾空
-            </button>
+          <div className="ski-touch-group">
+            <SkiTouchButton action="brake" label={isSnowboard ? '推坡' : '刹车'} />
+            <SkiTouchButton action="jumpHeld" label="腾空" />
           </div>
         </div>
       )}

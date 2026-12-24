@@ -6,20 +6,20 @@ export type LightingPreset = 'alpenglow' | 'summit' | 'aurora';
 
 export type SkiCharacterId = 'tang-xuening' | 'xu-zhiang' | 'zhou-mu' | 'lin-yu';
 
+export type Gear = 'snowboard' | 'skis';
+export const gearLabels = { snowboard: '单板', skis: '双板' } as const;
+
 export interface SkiCharacterProfile {
   id: SkiCharacterId;
   name: string;
-  gender: 'female' | 'male';
-  boardLabel: '单板' | '双板';
   tagline: string;
+  gender: 'female' | 'male';
+  defaultGear: Gear;
+  mbti: `${'I' | 'E'}${'N' | 'S'}${'T' | 'F'}${'J' | 'P'}`;
   jacketColor: string;
   pantsColor: string;
   helmetColor: string;
-  accentColor: string;
-  isSnowboard: boolean;
-  backpack?: boolean;
-  hero?: boolean;
-  highDetail?: boolean;
+  look: 'cat' | 'comet' | 'pine' | 'race';
 }
 
 export const DEFAULT_SKI_CHARACTER_ID: SkiCharacterId = 'tang-xuening';
@@ -28,58 +28,50 @@ export const SKI_CHARACTERS: SkiCharacterProfile[] = [
   {
     id: 'tang-xuening',
     name: '唐雪柠',
+    tagline: '冰蓝猫耳 · 奶油板面',
     gender: 'female',
-    boardLabel: '单板',
-    tagline: '冰蓝猫耳 · 奶油单板',
-    jacketColor: '#accde5',
-    pantsColor: '#9ebed9',
-    helmetColor: '#fff1df',
-    accentColor: '#f99cb5',
-    isSnowboard: true,
-    hero: true,
-    highDetail: true,
-  },
-  {
-    id: 'xu-zhiang',
-    name: '许知昂',
-    gender: 'male',
-    boardLabel: '单板',
-    tagline: '炽红雪服 · 暗灰单板',
-    jacketColor: '#ef3932',
-    pantsColor: '#30303b',
-    helmetColor: '#e9e4df',
-    accentColor: '#ef3932',
-    isSnowboard: true,
-    backpack: false,
-    highDetail: true,
+    mbti: 'INFP',
+    look: 'cat',
+    defaultGear: 'snowboard',
+    jacketColor: '#b2d4ef',
+    pantsColor: '#a1c4e0',
+    helmetColor: '#fff3e2',
   },
   {
     id: 'zhou-mu',
     name: '周沐',
+    tagline: '银紫长辫 · 星空板面',
+    gender: 'female',
+    mbti: 'ENFP',
+    look: 'comet',
+    defaultGear: 'snowboard',
+    jacketColor: '#8435bf',
+    pantsColor: '#272336',
+    helmetColor: '#c9aff4',
+  },
+  {
+    id: 'xu-zhiang',
+    name: '许知昂',
+    tagline: '松绿针织 · 金线板面',
     gender: 'male',
-    boardLabel: '双板',
-    tagline: '钴蓝双板 · 雪杖驰骋',
-    jacketColor: '#1976da',
-    pantsColor: '#b63642',
-    helmetColor: '#202a42',
-    accentColor: '#3b82f6',
-    isSnowboard: false,
-    backpack: false,
-    highDetail: true,
+    mbti: 'INTJ',
+    look: 'pine',
+    defaultGear: 'skis',
+    jacketColor: '#85967a',
+    pantsColor: '#f7e8d2',
+    helmetColor: '#214a3d',
   },
   {
     id: 'lin-yu',
     name: '林屿',
+    tagline: '炽红双纹 · 碳黑板面',
     gender: 'male',
-    boardLabel: '单板',
-    tagline: '雾蓝印花 · 越野背包',
-    jacketColor: '#336caa',
-    pantsColor: '#dc842a',
-    helmetColor: '#273142',
-    accentColor: '#dc842a',
-    isSnowboard: true,
-    backpack: true,
-    highDetail: true,
+    mbti: 'ESTP',
+    look: 'race',
+    defaultGear: 'snowboard',
+    jacketColor: '#ee3129',
+    pantsColor: '#272a33',
+    helmetColor: '#222631',
   },
 ];
 

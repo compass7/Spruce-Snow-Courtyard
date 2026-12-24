@@ -5,6 +5,7 @@ import {
   COURSE_LENGTH,
   DEFAULT_SKI_CHARACTER_ID,
   GamePhase,
+  Gear,
   GiftKind,
   LandmarkInfo,
   LightingPreset,
@@ -27,14 +28,16 @@ export interface TrickToast {
   tone: ToastTone;
 }
 
+type RiderEquipment = Record<SkiCharacterId, { gear: Gear }>;
+
 interface MontBlancState {
   phase: GamePhase;
   prevPhaseBeforeAerial: GamePhase;
   cameraMode: CameraMode;
   lighting: LightingPreset;
   selectedCharacterId: SkiCharacterId;
+  equipment: RiderEquipment;
   soundEnabled: boolean;
-  musicEnabled: boolean;
   showAerialRoute: boolean;
   aerialFocusZ: number;
 
@@ -82,9 +85,9 @@ interface MontBlancState {
   cycleLighting: () => void;
   setLighting: (preset: LightingPreset) => void;
   setSelectedCharacter: (id: SkiCharacterId) => void;
+  setGear: (gear: Gear) => void;
   setSoundEnabled: (enabled: boolean) => void;
   toggleSound: () => void;
-  toggleMusic: () => void;
 
   updateTelemetry: (data: {
     altitudeM: number;
@@ -125,6 +128,37 @@ let toastSeq = 0;
 
 const MB_HIGH_SCORE_KEY = 'altay_sunset_snowboard_highscore_v2';
 const MB_CHARACTER_KEY = 'altay_sunset_ski_character_v1';
+
+const MB_EQUIPMENT_KEY = 'altay_sunset_ski_equipment_v1';
+
+export function activeEquipment(state: MontBlancState) {
+  return state.equipment[state.selectedCharacterId];
+}
+
+function loadEquipment(): RiderEquipment {
+  let saved: Partial<RiderEquipment> | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(MB_EQUIPMENT_KEY) ?? 'null');
+  } catch {
+    // Storage can be unavailable or contain an incomplete save.
+  }
+  const equipment = {} as RiderEquipment;
+  for (const { id, defaultGear } of SKI_CHARACTERS) {
+    const gear = saved?.[id]?.gear;
+    equipment[id] = { gear: gear === 'snowboard' || gear === 'skis' ? gear : defaultGear };
+  }
+  return equipment;
+}
+
+function updateEquipment(state: MontBlancState, gear: Gear) {
+  const equipment = { ...state.equipment, [state.selectedCharacterId]: { gear } };
+  try {
+    localStorage.setItem(MB_EQUIPMENT_KEY, JSON.stringify(equipment));
+  } catch {
+    // Keep the in-memory preferences even if the browser blocks local storage.
+  }
+  return { equipment };
+}
 
 function loadSelectedCharacter(): SkiCharacterId {
   try {
@@ -167,8 +201,8 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
   cameraMode: 'cinematic',
   lighting: 'alpenglow',
   selectedCharacterId: loadSelectedCharacter(),
+  equipment: loadEquipment(),
   soundEnabled: true,
-  musicEnabled: true,
   showAerialRoute: true,
   aerialFocusZ: -120,
 
@@ -349,9 +383,12 @@ export const useMontBlancStore = create<MontBlancState>((set, get) => ({
     saveSelectedCharacter(selectedCharacterId);
     set({ selectedCharacterId });
   },
+  setGear: (gear) => {
+    const state = get();
+    if (state.phase === 'intro') set(updateEquipment(state, gear));
+  },
   setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
   toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
-  toggleMusic: () => set((s) => ({ musicEnabled: !s.musicEnabled })),
 
   updateTelemetry: (data) =>
     set((s) => ({

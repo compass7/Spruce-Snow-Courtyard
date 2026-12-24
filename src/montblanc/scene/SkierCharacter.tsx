@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { liveSkier, useMontBlancStore } from '../store';
+import { activeEquipment, liveSkier, useMontBlancStore } from '../store';
 import { getSkiCharacter } from '../types';
 import { transitionRuntime } from '../../store/useAppModeStore';
 import { createRider } from './rider/rig';
@@ -8,12 +8,13 @@ import { riderGeometry, riderMaterial, updateLighting } from './rider/skin';
 
 export function SkierCharacter() {
   const selectedCharacterId = useMontBlancStore((s) => s.selectedCharacterId);
+  const isSnowboard = useMontBlancStore((s) => activeEquipment(s).gear === 'snowboard');
   const skin = useMemo(() => riderMaterial(), []);
 
   const rider = useMemo(() => {
-    const profile = getSkiCharacter(selectedCharacterId);
+    const profile = { ...getSkiCharacter(selectedCharacterId), isSnowboard };
     return createRider(profile, riderGeometry(profile), skin.material);
-  }, [selectedCharacterId, skin]);
+  }, [selectedCharacterId, isSnowboard, skin]);
 
   useEffect(
     () => () => {
@@ -48,6 +49,7 @@ export function SkierCharacter() {
       s.landingImpact,
       s.boostVisual,
       s.carveRate,
+      s.leanRoll,
     );
   });
 

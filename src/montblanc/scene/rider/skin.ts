@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clothing, type Outfit } from './clothing';
-import { equipment, headgear } from './equipment';
+import { equipment } from './equipment';
+import { headgear } from './headgear';
+import { garmentPrints } from './prints';
 import { Finish, Surface } from './surface';
 
 export function riderGeometry(outfit: Outfit, far = false) {
@@ -22,7 +24,9 @@ export function riderMaterial() {
     shader.vertexShader =
       `
       attribute float finish;
+      attribute float pattern;
       varying float vFinish;
+      varying float vPattern;
       varying vec3 vCloth;
     ` +
       shader.vertexShader.replace(
@@ -30,15 +34,18 @@ export function riderMaterial() {
         `
       #include <begin_vertex>
       vFinish = finish;
+      vPattern = pattern;
       vCloth = position;
     `,
       );
     shader.fragmentShader =
       `
       varying float vFinish;
+      varying float vPattern;
       varying vec3 vCloth;
       uniform vec3 snowBounce;
       uniform vec3 edgeLight;
+      ${garmentPrints}
     ` +
       shader.fragmentShader
         .replace(
@@ -49,8 +56,12 @@ export function riderMaterial() {
         bool lens = abs(vFinish - ${Finish.Lens}.0) < .4;
         bool metal = abs(vFinish - ${Finish.Metal}.0) < .4;
         bool hair = abs(vFinish - ${Finish.Hair}.0) < .4;
-        bool shell = vFinish > 6.5;
-        if (vFinish > 7.5) {
+        bool knit = abs(vFinish - ${Finish.Knit}.0) < .4;
+        bool pearl = abs(vFinish - ${Finish.Pearl}.0) < .4;
+        bool printed = abs(vFinish - ${Finish.Print}.0) < .4;
+        bool shell = printed || abs(vFinish - ${Finish.Shell}.0) < .4;
+        bool board = abs(vFinish - ${Finish.Deck}.0) < .4;
+        if (printed) {
           vec2 cell = (vCloth.xy + vec2(.37,.23) * vCloth.z) * 10.;
           vec2 tile = floor(cell);
           if (fract(cell.x) + fract(cell.y) > 1.) tile += .49;
@@ -58,18 +69,26 @@ export function riderMaterial() {
           diffuseColor.rgb *= .31 + colorway * 1.6;
           if (colorway > .88) diffuseColor.rgb = vec3(.52,.214,.069);
         }
-        roughnessFactor = lens ? .13 : metal ? .29 : hair ? .49 : abs(vFinish-6.) < .4 ? .48 : .82;
+        roughnessFactor = lens ? .13 : pearl ? .22 : metal ? .29 : hair ? .49 : board ? .7 : .8;
         vec3 clothFw = fwidth(vCloth);
         float clothMaxFw = max(clothFw.x, max(clothFw.y, clothFw.z));
-        if ((vFinish < 1.5 || shell) && vViewPosition.z < 6.5) {
-          float weaveScale = fleece ? 220. : 300.;
+        if (vPattern > .5) {
+          diffuseColor.rgb = printGarment(diffuseColor.rgb, int(vPattern+.5), vCloth, max(.0006,.54*clothMaxFw));
+        }
+        if (knit) {
+          float rib = atan(vCloth.x,vCloth.z)*56.;
+          float yarn = cos(rib) + .28*cos(2.*rib+.34*sin(vCloth.y*380.));
+          diffuseColor.rgb *= .93 + .25*yarn*(1.-smoothstep(.003,.011,clothMaxFw));
+        }
+        if ((vFinish < 1.5 || shell || knit) && vViewPosition.z < 6.5) {
+          float weaveScale = fleece || knit ? 168. : 208.;
           float weaveAA = (1. - smoothstep(0.45, 1.35, clothMaxFw * weaveScale))
             * (1. - smoothstep(3.2, 6.5, vViewPosition.z));
           if (weaveAA > 0.01) {
             vec3 q = fract(floor(vCloth * weaveScale) * .1031);
             q += dot(q, q.yzx + 33.33);
             float noise = fract((q.x + q.y) * q.z) - .5;
-            diffuseColor.rgb *= 1. + noise * (fleece ? .22 : .065) * weaveAA;
+            diffuseColor.rgb *= 1. + noise * (fleece || knit ? .39 : .11) * weaveAA;
           }
         }
       `,
@@ -78,7 +97,7 @@ export function riderMaterial() {
           '#include <metalnessmap_fragment>',
           `
         #include <metalnessmap_fragment>
-        metalnessFactor = metal ? .52 : lens ? .28 : .0;
+        metalnessFactor = metal ? .52 : lens || pearl ? .24 : .0;
       `,
         )
         .replace(
@@ -102,13 +121,20 @@ export function riderMaterial() {
         }
         outgoingLight += edgeLight * edge * key * (fleece ? 1.35 : hair ? .18 : shell ? .78 : .19);
         if (hair) outgoingLight *= vec3(.56,.42,.39);
-        if (abs(vFinish-6.) < .4) outgoingLight *= .68;
-        if (lens) outgoingLight += edgeLight * (.05 + .58 * smoothstep(.08,.22, worldN.y));
+        if (board) outgoingLight = .87 * (outgoingLight - reflectedLight.directSpecular * .87);
+        if (lens || pearl) {
+          vec3 reflected = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+          float horizon = smoothstep(-.09,.18,reflected.y+.055*sin(reflected.x*24.));
+          vec3 skyTint = mix(vec3(.53,.43,.78),vec3(.91,.48,.24),horizon);
+          vec3 mirror = mix(skyTint,vec3(.34,.57,1.),smoothstep(.15,.86,reflected.y));
+          outgoingLight += (edgeLight + .25*snowBounce) * mirror * (lens ? .21+.54*horizon : .29+.6*edge);
+          if (pearl) outgoingLight += vec3(.24,.13,.38)*(.64+.36*reflected.x)*sky;
+        }
         #include <opaque_fragment>
       `,
         );
   };
-  material.customProgramCacheKey = () => 'alpine-rider-skin-v2';
+  material.customProgramCacheKey = () => 'alpine-rider-skin-v3';
   return { material, bounce, rim };
 }
 

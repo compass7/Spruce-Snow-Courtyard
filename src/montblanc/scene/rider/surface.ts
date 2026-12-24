@@ -12,6 +12,24 @@ export const enum Finish {
   Deck,
   Shell,
   Print,
+  Knit,
+  Pearl,
+}
+// Printed into the material in bind space, so a panel follows the skinned cloth exactly.
+export const enum Pattern {
+  None,
+  Ice,
+  Comet,
+  CometSleeve,
+  CometPants,
+  Pine,
+  Race,
+  RaceSleeve,
+  Stardust,
+  Pinstripe,
+  GoldRails,
+  Carbon,
+  Cream,
 }
 export const enum Joint {
   Board,
@@ -51,20 +69,28 @@ export class Surface {
   private bones: number[] = [];
   private weights: number[] = [];
   private finishes: number[] = [];
+  private patterns: number[] = [];
   private transform = new THREE.Matrix4();
   private tint = new THREE.Color();
   private joint = Joint.Board;
   private finish = Finish.Fabric;
+  private print = Pattern.None;
   private blendAt = 0;
 
   part(bone: Joint, color: string, finish = Finish.Fabric, origin?: XYZ, rotation?: XYZ, blendAt = 0) {
     this.joint = bone;
     this.tint.set(color);
     this.finish = finish;
+    this.print = Pattern.None;
     this.blendAt = blendAt;
     this.transform.identity();
     if (rotation) this.transform.makeRotationFromEuler(new THREE.Euler(...rotation, 'YXZ'));
     if (origin) this.transform.setPosition(...origin);
+    return this;
+  }
+
+  pattern(print: Pattern) {
+    this.print = print;
     return this;
   }
 
@@ -76,6 +102,7 @@ export class Surface {
     this.bones.push(this.joint, mix ? this.joint + 1 : 0, 0, 0);
     this.weights.push(1 - mix, mix, 0, 0);
     this.finishes.push(this.finish);
+    this.patterns.push(this.print);
   }
 
   // Ring order bottom to top. Positive angles run from +X to +Z.
@@ -153,6 +180,7 @@ export class Surface {
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.bones, 4));
     geometry.setAttribute('skinWeight', attr(this.weights, 4));
     geometry.setAttribute('finish', attr(this.finishes, 1));
+    geometry.setAttribute('pattern', new THREE.Uint8BufferAttribute(this.patterns, 1));
     geometry.computeVertexNormals();
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.82, 0), 1.65);
     return geometry;

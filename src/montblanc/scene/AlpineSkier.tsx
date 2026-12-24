@@ -20,8 +20,8 @@ import {
   getRealAltitudeMeters,
   sampleRampSurface,
 } from '../terrain';
-import { COURSE_LENGTH, getSkiCharacter, GiftKind, LIGHTING_PRESETS, MONT_BLANC_LANDMARKS } from '../types';
-import { liveInput, liveSkier, useMontBlancStore } from '../store';
+import { COURSE_LENGTH, GiftKind, LIGHTING_PRESETS, MONT_BLANC_LANDMARKS } from '../types';
+import { activeEquipment, liveInput, liveSkier, useMontBlancStore } from '../store';
 import { createPowderPuffTexture } from '../shaders/snowEffectsShader';
 import { alpineAudio } from '../audio/AlpineAudio';
 import { transitionRuntime } from '../../store/useAppModeStore';
@@ -577,7 +577,7 @@ export function AlpineSkier() {
     const store = useMontBlancStore.getState();
     const isPlaying = store.phase === 'playing';
     const isIntro = store.phase === 'intro';
-    const isSnowboard = getSkiCharacter(store.selectedCharacterId).isSnowboard;
+    const isSnowboard = activeEquipment(store).gear === 'snowboard';
     const lighting = LIGHTING_PRESETS[lightingKey];
 
     // Update live snowboard physics when playing
@@ -1060,7 +1060,6 @@ export function AlpineSkier() {
         liveSkier.isAirborne,
         braking,
         store.soundEnabled,
-        store.musicEnabled,
         Math.max(liveSkier.tuckVisual * 0.55, liveSkier.boostVisual),
       );
     } else {
@@ -1072,7 +1071,7 @@ export function AlpineSkier() {
       liveSkier.carveRate = 0;
       liveSkier.tuckVisual = THREE.MathUtils.damp(liveSkier.tuckVisual, 0, 8, dt);
       liveSkier.boostVisual = THREE.MathUtils.damp(liveSkier.boostVisual, 0, 8, dt);
-      alpineAudio.update(0, 0, false, false, false, false, 0);
+      alpineAudio.update(0, 0, false, false, false);
     }
 
     // Apply transform to hero rider group (straightened board/skis, symmetric carve, heelside/hockey-stop brake, air pitch & snow chatter)
@@ -1089,12 +1088,12 @@ export function AlpineSkier() {
               : liveSkier.isTucking || liveSkier.boostTimer > 0
                 ? liveSkier.carveAngle * 0.055
                 : liveSkier.carveAngle * 0.115;
-      liveSkier.boardYaw = THREE.MathUtils.damp(
-        liveSkier.boardYaw,
-        targetBoardYaw,
-        liveSkier.isBraking ? 11 : 12,
-        dt,
-      );
+      const previewYaw = isSnowboard ? -0.61 : -0.27;
+      if (store.phase !== 'paused') {
+        liveSkier.boardYaw = THREE.MathUtils.damp(
+          liveSkier.boardYaw, isIntro ? previewYaw : targetBoardYaw, liveSkier.isBraking ? 11 : 12, dt,
+        );
+      }
       const yaw = liveSkier.heading + liveSkier.boardYaw + (liveSkier.isAirborne ? liveSkier.spinAngle : 0);
       const wobble =
         liveSkier.stumbleTimer > 0
@@ -1152,7 +1151,7 @@ export function AlpineSkier() {
       _tmpSprayCol.copy(_daySpray);
     }
     if (boardSheenRef.current) {
-      boardSheenRef.current.visible = slipActive;
+      boardSheenRef.current.visible = slipActive && isSnowboard;
       boardSheenMat.uniforms.uTime.value = t;
       boardSheenMat.uniforms.uTuck.value = liveSkier.tuckVisual;
       boardSheenMat.uniforms.uBoost.value = liveSkier.boostVisual;
@@ -1519,7 +1518,7 @@ export function AlpineSkier() {
 
   return (
     <group>
-      {/* Hero Pastel-Blue Cat-Ear Snowboarder + Board-Local Acceleration Snow-Draft Sheen */}
+      {/* Selected rider and board-local acceleration sheen */}
       <group ref={groupRef} visible={phase !== 'aerial'}>
         <SkierCharacter />
         <mesh

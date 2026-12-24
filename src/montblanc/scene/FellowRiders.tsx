@@ -87,7 +87,7 @@ export function FellowRiders() {
       mesh.position.set(x, y + 0.009 + Math.abs(Math.sin(edge)) * 0.132 - edgeBite, z);
       getTerrainNormal(x, z, normal);
       alignToSlope(mesh, normal, yaw, edge);
-      rider.pose(t + r.phase, dt, turn, 0.58, false, false, 0, 0, 0, turnRate);
+      rider.pose(t + r.phase, dt, turn, 0.58, false, false, 0, 0, 0, turnRate, edge);
       if (near) {
         marks.contact(x, y, z, yaw);
         marks.trail(r, t, x, y, z, yaw, turn);
